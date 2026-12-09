@@ -1,0 +1,9 @@
+# Copy to .dev.vars for `npm run dev`. Never commit .dev.vars.
+ENVIRONMENT=development
+# Skip Cloudflare Access locally and act as this email (customer and admin routes).
+DEV_AUTH=true
+DEV_USER_EMAIL=you@example.com
+# Service account JSON key, on one line. See docs/google-setup.md.
+GOOGLE_SERVICE_ACCOUNT=
+# Leave empty locally to skip the Turnstile check.
+TURNSTILE_SECRET=

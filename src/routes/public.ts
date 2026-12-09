@@ -1,0 +1,40 @@
+import { Hono } from 'hono';
+import { BRANDS, type ConfigResponse, type Currency } from '../../shared/model';
+import type { AppEnv } from '../types';
+import { getCatalog, getFx } from '../lib/catalog';
+import { createOrder, orderSchema, sendOrderEmail } from '../lib/orders';
+import { assertSameOrigin, clientIp, rateLimit, verifyTurnstile } from '../lib/security';
+import { HttpError, list } from '../lib/util';
+
+// Customer API. Behind customerGate (src/index.ts): open, or approved emails only.
+export const publicApi = new Hono<AppEnv>();
+
+publicApi.get('/config', (c) => {
+  const host = new URL(c.req.url).hostname;
+  // Country comes from Cloudflare's own lookup: no visitor IP is sent to a third party.
+  const country = (c.req.raw as { cf?: { country?: string } }).cf?.country ?? null;
+  const defaultCurrency: Currency = list(c.env.USD_HOSTS).includes(host) || (country && country !== 'CA') ? 'USD' : 'CAD';
+  const body: ConfigResponse = { defaultCurrency, turnstileSiteKey: c.env.TURNSTILE_SITE_KEY || null, signedInEmail: c.get('customerEmail') };
+  return c.json(body);
+});
+
+publicApi.get('/products', async (c) => {
+  const brand = c.req.query('brand') ?? '';
+  if (!(BRANDS as readonly string[]).includes(brand)) throw new HttpError(400, 'Unknown brand');
+  return c.json(await getCatalog(c.env, brand, c.executionCtx));
+});
+
+publicApi.get('/fx-rates', async (c) => c.json(await getFx(c.env)));
+
+publicApi.post('/orders', async (c) => {
+  assertSameOrigin(c.req.raw, c.env);
+  const ip = clientIp(c.req.raw);
+  await rateLimit(c.env.ORDER_LIMITER, `order:${ip}`);
+  const parsed = orderSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? 'Invalid order');
+  await verifyTurnstile(c.env, parsed.data.turnstileToken, ip);
+  const country = (c.req.raw as { cf?: { country?: string } }).cf?.country ?? null;
+  const { response, email } = await createOrder(c.env, parsed.data, { contactEmail: c.get('customerEmail'), country });
+  if (email) c.executionCtx.waitUntil(sendOrderEmail(c.env, email));
+  return c.json(response, response.duplicate ? 200 : 201);
+});
