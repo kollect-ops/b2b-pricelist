@@ -35,7 +35,7 @@
   "vars": {
     "ENVIRONMENT": "production",
     // The Google workbook holding the catalog tabs and the FX List tab.
-    "CATALOG_SHEET_ID": "",
+    "CATALOG_SHEET_ID": "1rnsmkAMHVBtxcf9QF8yy6tEv3D4r4Thpryhpuz5ojto",
     // Workspace mailbox the robot account sends order emails as (domain-wide delegation, gmail.send only).
     "ORDER_SENDER": "admin@kollectinc.com",
     // Where every order goes. Comma-separated.
