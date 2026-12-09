@@ -1,0 +1,10 @@
+node_modules/
+web/dist/
+.wrangler/
+.dev.vars
+*.log
+.DS_Store
+# Never commit Google keys or exports of customer/order data
+*.json.key
+service-account*.json
+*.csv
