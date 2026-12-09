@@ -1,44 +1,90 @@
 import { describe, expect, it } from 'vitest';
-import { isCatalogTab, parseFx, parseTab } from '../src/lib/sheetparse';
-import { priceFor } from '../src/lib/pricing';
+import { determineBrand, isCatalogTab, parseFx, parseTab } from '../src/lib/sheetparse';
+import { effectivePrice, displayCategory } from '../shared/pricing';
 import { orderEmail } from '../src/lib/email';
+import type { Product } from '../shared/model';
 
 describe('sheet tabs', () => {
   it('skips admin tabs, 401 Games and Japanese Special Sealed Case', () => {
-    expect(isCatalogTab('FX List')).toBe(false);
-    expect(isCatalogTab('Client Info')).toBe(false);
-    expect(isCatalogTab('Pokemon 401 Games')).toBe(false);
-    expect(isCatalogTab('Pokemon Japanese Special Sealed Case')).toBe(false);
-    expect(isCatalogTab('Pokemon_Japanese Booster Box')).toBe(true);
+    for (const t of ['FX List', 'Client Info', 'CLIENT INFO', 'Source', 'Pokemon 401 Games', 'Pokemon_Japanese Special Sealed Case']) expect(isCatalogTab(t)).toBe(false);
+    expect(isCatalogTab('Pokemon_Japanese')).toBe(true);
   });
-
-  it('parses a tab by its header', () => {
-    const rows = [['Set Name', 'Category', 'Box Price', 'Box Price USD', 'Packs per Box'], ['SV9 Battle Partners', 'Booster Box', '$120.50', '90', '30'], ['', '', '', '', '']];
-    const [p] = parseTab('Pokemon_Japanese Booster Box', rows);
-    expect(p).toMatchObject({ setName: 'SV9 Battle Partners', brand: 'Pokemon', language: 'Japanese', boxPrice: 120.5, boxPriceUsd: 90, packsPerBox: 30 });
-    expect(parseTab('Pokemon_Japanese Booster Box', rows)).toHaveLength(1);
-  });
-
-  it('parses FX rates', () => {
-    expect(parseFx([['Currency', 'Rate'], ['USD', '0.72'], ['GBP', '0.55']])).toEqual({ CAD: 1, USD: 0.72, GBP: 0.55 });
+  it('recognises brands', () => {
+    expect(determineBrand('Pokemon_Chinese Collection Box (On Demand)')).toBe('Pokemon');
+    expect(determineBrand('Yu-Gi-Oh_Japanese')).toBe('Yu-Gi-Oh');
+    expect(determineBrand('PopMart')).toBe('Pop Mart');
   });
 });
 
-describe('pricing', () => {
-  const p = { id: 'x', setName: 'x', category: '', language: '', brand: 'Pokemon', tab: 't', boxPrice: 100, boxPriceUsd: null };
-  it('uses the CAD price for CAD', () => expect(priceFor(p, 'CAD', { CAD: 1 })).toEqual({ label: 'box', amount: 100 }));
-  it('converts CAD for USD when there is no USD column, never shows the CAD number as USD', () =>
-    expect(priceFor(p, 'USD', { CAD: 1, USD: 0.72 })).toEqual({ label: 'box', amount: 72 }));
-  it('refuses a currency with no rate', () => expect(priceFor(p, 'EUR', { CAD: 1 })).toBeNull());
+describe('parseTab', () => {
+  it('reads a Japanese Pokemon tab by its headers, with Updated and price change', () => {
+    const rows = [
+      ['Product', 'Category', 'P1 (CAD)', 'P1 (USD)', 'Price Change', 'Packs / Box', 'UPC Booster Box', 'Updated'],
+      ['SV9 Battle Partners', 'Booster Box', '$120.50', '$88', '-3.5%', '30', '4521329', 'Mar 30'],
+      ['', '', '', '', '', '', '', ''],
+      ['No price', 'Booster Box', 'N/A'],
+    ];
+    const { products, timestamp } = parseTab('Pokemon_Japanese', rows);
+    expect(timestamp).toBe('March 30');
+    expect(products).toHaveLength(1);
+    expect(products[0]).toMatchObject({ id: 'pokemon-1-Pokemon_Japanese', setName: 'SV9 Battle Partners', category: 'Booster Box', language: 'Japanese',
+      unitPrice: 120.5, unitPriceUsd: 88, percentChange: -3.5, packsPerBox: 30, upcBox: '4521329', brand: 'Pokemon', tab: 'Pokemon_Japanese' });
+  });
+
+  it('reads Chinese Collection Box content from column AA and case prices', () => {
+    const header = ['Product', 'Category', 'P1 (CAD)', 'P1 (CAD) / Case', 'P1 (USD) / Case', 'Price Change'];
+    const row = ['Gem Pack', 'Collection Box', '50', '600', '440', 'NA'];
+    row[26] = 'Contains 10 packs';
+    const { products } = parseTab('Pokemon_Chinese Collection Box (On Demand)', [header, row]);
+    expect(products[0]).toMatchObject({ casePrice: 600, casePriceUsd: 440, content: 'Contains 10 packs', language: 'Chinese' });
+    expect(displayCategory(products[0]!)).toBe('Collection Box (Case)');
+  });
+
+  it('reads Pop Mart by column position, with the link behind column A', () => {
+    const row = ['', 'Labubu Big Into Energy', '72 units', '', '', '', '', '', '$240', '$20', 'https://drive.google.com/open?id=abc/view', '$176', '$15'];
+    const { products } = parseTab('Pop Mart', [['Image', 'Name'], row], { 1: 'https://popmart.com/x' });
+    expect(products[0]).toMatchObject({ setName: 'Labubu Big Into Energy', unitsPerCase: 72, displayPrice: 240, unitPrice: 20, displayPriceUsd: 176,
+      unitPriceUsd: 15, imgLink: 'https://drive.google.com/open?id=abc', link: 'https://popmart.com/x', category: 'PopMart Item' });
+  });
+
+  it('reads Re-Ment by column position', () => {
+    const row = ['4521121', '', 'Sumikko Kitchen', '8', '', '', '', '', '', '$96', '$12'];
+    const { products } = parseTab('Re-Ment', [['UPC'], row]);
+    expect(products[0]).toMatchObject({ setName: 'Sumikko Kitchen', unitPrice: 12, boxPrice: 96, unitsPerBox: 8, upcBox: '4521121', category: 'Re-Ment Item' });
+  });
+
+  it('skips the second row of Korean Pokemon tabs', () => {
+    const rows = [['Product', 'Price'], ['sub-header', '1'], ['Terastal Festival', '$80']];
+    expect(parseTab('Pokemon_Korean', rows).products.map((p) => p.setName)).toEqual(['Terastal Festival']);
+  });
+});
+
+it('parses FX in both directions', () => {
+  expect(parseFx([['FROM', 'TO', 'FX'], ['CAD', 'USD', '0.73'], ['GBP', 'CAD', '2']])).toEqual({ USD: 0.73, GBP: 0.5 });
+});
+
+describe('effectivePrice (same rule as the Replit page)', () => {
+  const base: Product = { id: 'x', setName: 'x', category: 'Booster Box', language: 'Japanese', brand: 'Pokemon', tab: 'Pokemon_Japanese', unitPrice: 100 };
+  const fx = { USD: 0.73, GBP: 0.5, EUR: 0.6 };
+  it('CAD unit price', () => expect(effectivePrice(base, 'CAD', fx)).toBe(100));
+  it('USD column when present', () => expect(effectivePrice({ ...base, unitPriceUsd: 75 }, 'USD', fx)).toBe(75));
+  it('GBP via FX', () => expect(effectivePrice(base, 'GBP', fx)).toBe(50));
+  it('Chinese tabs are priced per case', () => expect(effectivePrice({ ...base, tab: 'Pokemon_Chinese', casePrice: 900 }, 'CAD', fx)).toBe(900));
+  it('Pop Mart per display', () => expect(effectivePrice({ ...base, brand: 'Pop Mart', displayPrice: 240, unitPrice: 20 }, 'CAD', fx)).toBe(240));
+  it('Re-Ment per box', () => expect(effectivePrice({ ...base, brand: 'Re-Ment', boxPrice: 96, unitPrice: 12 }, 'EUR', fx)).toBe(57.6));
+  it('pack tabs per pack', () => expect(effectivePrice({ ...base, tab: 'One Piece Packs', upcPack: '1', packPrice: 6 }, 'CAD', fx)).toBe(6));
+  it('keeps the Replit USD fallback to the CAD number (to confirm with Kollect)', () => expect(effectivePrice(base, 'USD', fx)).toBe(100));
 });
 
 describe('order email', () => {
   it('escapes customer and sheet values', () => {
-    const { html } = orderEmail({ id: 'KO-1', createdAt: 0, companyName: '<script>alert(1)</script>', contactEmail: null, notes: '"><img src=x>',
+    const { html, subject } = orderEmail({ id: 'KO-1', createdAt: 0, companyName: '<script>alert(1)</script>', contactEmail: null, notes: '"><img src=x>',
       currency: 'CAD', totalQuantity: 1, totalAmountCents: 100,
-      items: [{ setName: '<b>x</b>', category: null, language: null, tab: 't', unitLabel: 'box', unitPriceCents: 100, quantity: 1, lineTotalCents: 100 }] });
+      items: [{ setName: '<b>x</b>', category: null, language: null, tab: 't', upcBox: '<i>', unitPriceCents: 100, quantity: 1, lineTotalCents: 100 }] });
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('<img');
+    expect(html).not.toContain('<b>x');
     expect(html).toContain('&lt;script&gt;');
+    expect(subject).toContain('PO - $1 CAD');
   });
 });

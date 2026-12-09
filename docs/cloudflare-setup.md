@@ -9,7 +9,7 @@ npm run db:migrate:remote
 ```
 
 ## 2. Deploy from GitHub (Workers Builds)
-Workers & Pages → Create → Import a repository → `kollect-ops/order-portal`.
+Workers & Pages → Create → Import a repository → `kollect-ops/b2b-pricelist`.
 - Build command: `npm ci && npm run build`
 - Deploy command: `npx wrangler d1 migrations apply order-portal --remote && npx wrangler deploy`
 - Production branch: `main`.

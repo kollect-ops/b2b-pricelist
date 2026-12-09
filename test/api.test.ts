@@ -4,14 +4,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 const DB = (env as unknown as { DB: D1Database }).DB;
 const catalog = {
   products: [
-    { id: 'Pokemon_Japanese Booster Box#2', setName: 'SV9', category: 'Booster Box', language: 'Japanese', brand: 'Pokemon', tab: 'Pokemon_Japanese Booster Box', boxPrice: 120, boxPriceUsd: 90 },
+    { id: 'Pokemon_Japanese Booster Box#2', setName: 'SV9', category: 'Booster Box', language: 'Japanese', brand: 'Pokemon', tab: 'Pokemon_Japanese Booster Box', unitPrice: 120, unitPriceUsd: 90 },
   ],
   tabTimestamps: {},
 };
 beforeEach(async () => {
   await DB.batch([
     DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('catalog:Pokemon', ?, ?)").bind(JSON.stringify(catalog), Date.now()),
-    DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('fx', ?, ?)").bind(JSON.stringify({ CAD: 1, USD: 0.72 }), Date.now()),
+    DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('fx', ?, ?)").bind(JSON.stringify({ USD: 0.72 }), Date.now()),
   ]);
 });
 

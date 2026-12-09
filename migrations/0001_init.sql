@@ -25,9 +25,9 @@ CREATE TABLE order_items (
   brand TEXT NOT NULL,
   tab TEXT NOT NULL,
   set_name TEXT NOT NULL,
-  category TEXT,
+  category TEXT,                       -- as shown to the customer (displayCategory)
   language TEXT,
-  unit_label TEXT NOT NULL,            -- what one quantity means: case, box, pack, ...
+  upc_box TEXT,
   unit_price_cents INTEGER NOT NULL,
   quantity INTEGER NOT NULL,
   line_total_cents INTEGER NOT NULL,

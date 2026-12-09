@@ -4,7 +4,7 @@ import type { Env } from '../types';
 import { getCatalog, getFx } from './catalog';
 import { orderEmail, type EmailOrder } from './email';
 import { orderRecipients, sendMail } from './gmail';
-import { priceFor } from './pricing';
+import { displayCategory, effectivePrice } from '../../shared/pricing';
 import { HttpError, newOrderId, toCents } from './util';
 
 const text = (max: number) => z.string().trim().max(max).transform((s) => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ''));
@@ -40,11 +40,11 @@ export async function createOrder(env: Env, input: OrderInput, meta: { contactEm
     if (!catalogs.has(item.brand)) catalogs.set(item.brand, new Map((await getCatalog(env, item.brand)).products.map((p) => [p.id, p])));
     const product = catalogs.get(item.brand)!.get(item.productId);
     if (!product) throw new HttpError(422, 'Some products in your order are no longer in the price list. Please reload the page and review your order.');
-    const price = priceFor(product, input.currency, fx);
-    if (!price) throw new HttpError(422, `"${product.setName}" has no ${input.currency} price right now. Please remove it or choose another currency.`);
-    const unit = toCents(price.amount);
-    lines.push({ setName: product.setName, category: product.category, language: product.language, tab: product.tab,
-      unitLabel: price.label, unitPriceCents: unit, quantity: item.quantity, lineTotalCents: unit * item.quantity });
+    const price = effectivePrice(product, input.currency, fx);
+    if (!(price > 0)) throw new HttpError(422, `"${product.setName}" has no price right now. Please remove it from your order.`);
+    const unit = toCents(price);
+    lines.push({ setName: product.setName, category: displayCategory(product), language: product.language, tab: product.tab,
+      upcBox: product.upcBox ?? null, unitPriceCents: unit, quantity: item.quantity, lineTotalCents: unit * item.quantity });
     productIds.push({ id: product.id, brand: product.brand });
   }
 
@@ -60,9 +60,9 @@ export async function createOrder(env: Env, input: OrderInput, meta: { contactEm
       env.DB.prepare(`INSERT INTO orders (id, idempotency_key, created_at, company_name, contact_email, notes, currency, total_quantity, total_amount_cents, ip_country)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(order.id, input.idempotencyKey, order.createdAt, order.companyName, order.contactEmail,
         order.notes, order.currency, order.totalQuantity, order.totalAmountCents, meta.country),
-      ...lines.map((l, i) => env.DB.prepare(`INSERT INTO order_items (order_id, line, product_id, brand, tab, set_name, category, language, unit_label, unit_price_cents, quantity, line_total_cents)
+      ...lines.map((l, i) => env.DB.prepare(`INSERT INTO order_items (order_id, line, product_id, brand, tab, set_name, category, language, upc_box, unit_price_cents, quantity, line_total_cents)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(order.id, i + 1, productIds[i]!.id, productIds[i]!.brand, l.tab, l.setName, l.category, l.language,
-        l.unitLabel, l.unitPriceCents, l.quantity, l.lineTotalCents)),
+        l.upcBox, l.unitPriceCents, l.quantity, l.lineTotalCents)),
       env.DB.prepare("INSERT INTO order_events (order_id, type, created_at) VALUES (?, 'order.submitted', ?)").bind(order.id, order.createdAt),
     ]);
   } catch (err) {
@@ -102,7 +102,7 @@ export async function loadOrder(env: Env, id: string): Promise<EmailOrder> {
   return {
     id: o.id, createdAt: o.created_at, companyName: o.company_name, contactEmail: o.contact_email, notes: o.notes, currency: o.currency,
     totalQuantity: o.total_quantity, totalAmountCents: o.total_amount_cents,
-    items: results.map((i) => ({ setName: i.set_name, category: i.category, language: i.language, tab: i.tab, unitLabel: i.unit_label,
+    items: results.map((i) => ({ setName: i.set_name, category: i.category, language: i.language, tab: i.tab, upcBox: i.upc_box,
       unitPriceCents: i.unit_price_cents, quantity: i.quantity, lineTotalCents: i.line_total_cents })),
   };
 }

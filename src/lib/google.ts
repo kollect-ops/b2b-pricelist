@@ -80,3 +80,22 @@ export async function readTabs(env: Env, tabs: string[], cols = 'A:AE'): Promise
   (data.valueRanges ?? []).forEach((vr, i) => out.set(tabs[i]!, vr.values ?? []));
   return out;
 }
+
+type LinkCell = { hyperlink?: string; textFormatRuns?: { format?: { link?: { uri?: string } } }[]; userEnteredValue?: { formulaValue?: string } };
+
+/** The link behind each cell of column A, by 0-based row (Pop Mart tabs link product names there). */
+export async function columnALinks(env: Env, tab: string): Promise<Record<number, string>> {
+  const fields = 'sheets(data(startRow,rowData(values(hyperlink,textFormatRuns(format(link(uri))),userEnteredValue(formulaValue)))))';
+  const data = await sheets<{ sheets?: { data?: { startRow?: number; rowData?: { values?: LinkCell[] }[] }[] }[] }>(
+    env, `?ranges=${rangeOf(tab, 'A:A')}&fields=${encodeURIComponent(fields)}`);
+  const block = data.sheets?.[0]?.data?.[0];
+  const links: Record<number, string> = {};
+  (block?.rowData ?? []).forEach((row, i) => {
+    const c = row.values?.[0];
+    const uri = c?.hyperlink
+      ?? c?.textFormatRuns?.find((r) => r.format?.link?.uri)?.format?.link?.uri
+      ?? c?.userEnteredValue?.formulaValue?.match(/=HYPERLINK\s*\(\s*"([^"]+)"/i)?.[1];
+    if (uri) links[(block?.startRow ?? 0) + i] = uri;
+  });
+  return links;
+}

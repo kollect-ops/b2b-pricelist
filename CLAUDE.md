@@ -10,12 +10,15 @@ Read README.md first. Wholesale price list and order form for Kollect's B2B cust
 ## Layout
 | Path | Purpose |
 | --- | --- |
+| `web/src/pages/order-form.tsx` | The order page: brand, currency, filters, cart, review, submit |
+| `web/src/components/product-list.tsx` | Product tables per tab, per-brand columns, quantity inputs |
 | `src/index.ts` | Routing, security headers, page CSP, cron (catalog refresh, email retry, order events) |
 | `src/routes/public.ts` | Customer API: `/api/config`, `/api/products`, `/api/fx-rates`, `POST /api/orders` |
 | `src/routes/admin.ts` | Staff API under `/api/admin` (Cloudflare Access): refresh catalog, list orders, resend email |
-| `src/lib/sheetparse.ts` | Sheet tab → products (pure, tested). Tab exclusions live here |
+| `src/lib/sheetparse.ts` | Sheet tab → products, per-brand column rules (pure, tested). Tab exclusions live here |
+| `src/lib/google.ts` | Service-account tokens, Sheets reads, column A links (Pop Mart) |
 | `src/lib/catalog.ts` | Reads the workbook on the cron, caches each brand in D1 `settings` |
-| `src/lib/pricing.ts` | `priceFor`: the one price rule, used by server and web |
+| `shared/pricing.ts` | `effectivePrice`: the one price rule, used by the page and the server |
 | `src/lib/orders.ts` | Validate, price, save (with event), email, retry |
 | `src/lib/email.ts` | Order email (all values escaped) |
 | `src/lib/access.ts` | Cloudflare Access token checks (admin always; customers when `CUSTOMER_ACCESS=on`) |
@@ -34,5 +37,6 @@ Read README.md first. Wholesale price list and order form for Kollect's B2B cust
 - Keep `workers_dev` and `preview_urls` false: only the custom domain may serve the app.
 - Run `npm test` and `npm run typecheck` before pushing.
 
-## Porting status (2026-12-09)
-The backend is rebuilt from HANDOFF.md. Still to port from the Replit export: the order page (`client/src` → `web/src`), the brand-specific sheet parsing (`server/google-sheets.ts` → `src/lib/sheetparse.ts`), and the per-brand price column rule (→ `src/lib/pricing.ts`). Until then `web/` is a placeholder.
+## History
+Moved from Replit (kollect-price-list.replit.app) on 2026-12-09. The order page and the sheet parsing are the Replit code, ported unchanged except: orders send only product ids and quantities, the server prices them; no public cache-clear (the logo no longer clears the cache); currency default comes from `/api/config` (Cloudflare's country, `USD_HOSTS`) instead of ip-api.com; the success copy no longer promises the customer an email.
+Kept from Replit on purpose, to confirm with Kollect: USD with no USD column shows the CAD number, and GBP/EUR with no FX rate use rate 1 (`shared/pricing.ts`).
