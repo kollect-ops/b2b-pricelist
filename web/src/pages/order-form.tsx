@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import kollectLogo from "@/assets/kollect-logo.png";
 import { Turnstile } from "@/components/turnstile";
-import { effectivePrice } from "@shared/pricing";
+import { effectivePrice, isPriceOnRequest } from "@shared/pricing";
 import type { ConfigResponse, Currency, OrderResponse } from "@shared/model";
 
 const BRANDS = ["Pokemon", "One Piece", "Pop Mart", "Re-Ment", "Riftbound", "Yu-Gi-Oh"] as const;
@@ -183,7 +183,13 @@ export default function OrderForm() {
 
   // Same rule the server charges (shared/pricing.ts).
   const getEffectivePrice = (item: Product) => effectivePrice({ ...item, tab: item.tab || '' }, selectedCurrency, fxRates);
+  const isAsk = (item: Product) => isPriceOnRequest({ ...item, tab: item.tab || '' }, selectedCurrency, fxRates);
+  // "Ask" products have no price (0), so they add nothing here; Kollect quotes them after the order.
   const totalAmount = cartItems.reduce((acc, item) => acc + (getEffectivePrice(item) * item.qty), 0);
+  const askCount = cartItems.filter(isAsk).length;
+  const askNote = askCount > 0
+    ? `${askCount} ${askCount === 1 ? 'item is' : 'items are'} price on request and not in the total. We will confirm ${askCount === 1 ? 'its price' : 'their prices'} with you.`
+    : null;
 
   const langMap: Record<string, string> = {
     "JP": "Japanese",
@@ -345,6 +351,11 @@ export default function OrderForm() {
           <p className="text-muted-foreground">
             Thank you for your order. Our team has received it and will be in touch.
           </p>
+          {!!orderResult?.priceOnRequestItems && (
+            <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+              {orderResult.priceOnRequestItems === 1 ? '1 item in your order is' : `${orderResult.priceOnRequestItems} items in your order are`} price on request. We will check with our suppliers and confirm the price with you.
+            </p>
+          )}
           {orderResult && (
             <p className="text-sm text-slate-500">Order number <span className="font-mono font-bold text-slate-700">{orderResult.orderId}</span></p>
           )}
@@ -394,7 +405,7 @@ export default function OrderForm() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {cartItems.map(item => (
-                    <tr key={item.id} className="hover:bg-muted/10" data-testid={`row-order-item-${item.id}`}>
+                    <tr key={item.id} className={cn("hover:bg-muted/10", isAsk(item) && "bg-amber-50/60")} data-testid={`row-order-item-${item.id}`}>
                       <td className="px-3 sm:px-6 py-4 text-xs sm:text-sm">
                         <div className="font-bold text-slate-700">{item.setName}</div>
                         {item.upcBox && <div className="text-[10px] text-slate-400 font-mono mt-0.5">UPC: {item.upcBox}</div>}
@@ -409,9 +420,9 @@ export default function OrderForm() {
                       <td className="px-1 sm:px-6 py-4 text-center font-bold text-slate-700 text-xs sm:text-sm">
                         {item.language === "Japanese" ? "JP" : item.language === "English" ? "EN" : item.language === "Korean" ? "KO" : item.language}
                       </td>
-                      <td className="px-1 sm:px-6 py-4 text-center font-medium text-slate-600 text-xs sm:text-sm">{currencySymbol}{getEffectivePrice(item).toLocaleString()}</td>
+                      <td className="px-1 sm:px-6 py-4 text-center font-medium text-slate-600 text-xs sm:text-sm">{isAsk(item) ? <span className="font-bold text-amber-700">Ask</span> : <>{currencySymbol}{getEffectivePrice(item).toLocaleString()}</>}</td>
                       <td className="px-1 sm:px-6 py-4 text-center font-bold text-slate-700">{item.qty}</td>
-                      <td className="px-1 sm:px-6 py-4 text-right font-bold text-slate-900 text-xs sm:text-sm">{currencySymbol}{(getEffectivePrice(item) * item.qty).toLocaleString()}</td>
+                      <td className="px-1 sm:px-6 py-4 text-right font-bold text-slate-900 text-xs sm:text-sm">{isAsk(item) ? <span className="font-bold text-amber-700 whitespace-nowrap">Price on request</span> : <>{currencySymbol}{(getEffectivePrice(item) * item.qty).toLocaleString()}</>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -420,11 +431,17 @@ export default function OrderForm() {
                     <td colSpan={3} className="px-3 sm:px-6 py-6 sm:py-8 text-right text-base sm:text-xl md:hidden">Total:</td>
                     <td colSpan={4} className="px-6 py-8 text-right text-xl hidden md:table-cell">Order Total:</td>
                     <td className="px-2 sm:px-6 py-6 sm:py-8 text-center text-base sm:text-xl">{totalQty}</td>
-                    <td className="px-3 sm:px-6 py-6 sm:py-8 text-right text-xl sm:text-3xl text-blue-700 font-bold">{currencySymbol}{totalAmount.toLocaleString()}</td>
+                    <td className="px-3 sm:px-6 py-6 sm:py-8 text-right text-xl sm:text-3xl text-blue-700 font-bold">
+                      {currencySymbol}{totalAmount.toLocaleString()}
+                      {askCount > 0 && <div className="text-xs sm:text-sm font-medium text-amber-700 mt-1">+ {askCount} price on request</div>}
+                    </td>
                   </tr>
                 </tfoot>
               </table>
             </div>
+            {askNote && (
+              <p className="border-t border-amber-200 bg-amber-50 px-6 py-3 text-sm font-medium text-amber-900" data-testid="text-ask-note">{askNote}</p>
+            )}
           </div>
           
           <div className="flex flex-col gap-4 max-w-md mx-auto">
@@ -641,6 +658,11 @@ export default function OrderForm() {
                 <span className="bg-white border-2 border-slate-100 px-3 sm:px-4 py-2 sm:py-1.5 rounded-xl font-bold text-lg sm:text-xl min-w-[100px] sm:min-w-[120px] text-center shadow-sm text-blue-700 font-mono" data-testid="text-total-amount">
                   ${totalAmount.toLocaleString()}
                 </span>
+                {askCount > 0 && (
+                  <span className="text-xs sm:text-sm font-bold text-amber-700 whitespace-nowrap" title="Kollect will confirm these prices after you order" data-testid="text-total-ask">
+                    + {askCount} Ask
+                  </span>
+                )}
               </div>
             </div>
           </div>

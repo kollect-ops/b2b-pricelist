@@ -18,7 +18,7 @@ adminApi.post('/refresh-catalog', async (c) => {
 adminApi.get('/orders', async (c) => {
   const limit = Math.min(Number(c.req.query('limit') ?? 50) || 50, 200);
   const { results } = await c.env.DB.prepare(
-    'SELECT id, created_at, company_name, contact_email, currency, total_quantity, total_amount_cents, email_status, email_error FROM orders ORDER BY created_at DESC LIMIT ?',
+    'SELECT id, created_at, company_name, contact_email, currency, total_quantity, total_amount_cents, price_on_request_items, email_status, email_error FROM orders ORDER BY created_at DESC LIMIT ?',
   ).bind(limit).all();
   return c.json({ orders: results });
 });

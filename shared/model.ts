@@ -48,7 +48,8 @@ export interface OrderRequest {
   turnstileToken?: string;
 }
 
-export interface OrderResponse { orderId: string; totalAmount: number; currency: Currency; duplicate?: boolean }
+/** totalAmount leaves out price-on-request lines (products shown as "Ask"); Kollect quotes those later. */
+export interface OrderResponse { orderId: string; totalAmount: number; currency: Currency; priceOnRequestItems: number; duplicate?: boolean }
 
 export interface ConfigResponse {
   defaultCurrency: Currency;
