@@ -1,6 +1,6 @@
 # Kollect Order Portal
 
-Wholesale price list and order form for Kollect Inc's B2B customers, at **https://order.kollectinc.com**. Replaces the Replit app (kollect-price-list.replit.app).
+Wholesale price list and order form for Kollect Inc's B2B customers, at **https://pricelist.kollectinc.com**. Replaces the Replit app (kollect-price-list.replit.app), on the same address customers already use.
 
 **How it works:** the catalog lives in a Google Sheet (one tab per brand/product type, plus `FX List`). Every 5 minutes the Worker reads it and caches it. Customers browse, build an order, and submit. The server re-prices the order from the catalog, saves it in D1, emails it to `ORDER_RECIPIENTS`, and records an `order.submitted` event for future automations.
 
@@ -8,7 +8,7 @@ Wholesale price list and order form for Kollect Inc's B2B customers, at **https:
 
 | Replit | Now |
 | --- | --- |
-| Express server on Replit | Cloudflare Worker on order.kollectinc.com |
+| Express server on Replit | Cloudflare Worker on pricelist.kollectinc.com |
 | Orders only emailed | Saved in D1 first, then emailed; failed emails retried by cron |
 | Prices and totals trusted from the browser | Server prices every order from the catalog |
 | Email HTML built from raw input | Every value escaped |

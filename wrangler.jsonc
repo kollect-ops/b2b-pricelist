@@ -8,7 +8,7 @@
   // Only the custom domain serves the app, so nothing sits outside Cloudflare Access or the WAF.
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "order.kollectinc.com", "custom_domain": true }],
+  "routes": [{ "pattern": "pricelist.kollectinc.com", "custom_domain": true }],
   // React UI built by Vite; the Worker handles /api/* first, everything else is the single-page app.
   "assets": {
     "directory": "./web/dist",
@@ -41,7 +41,7 @@
     "ORDER_RECIPIENTS": "admin@kollectinc.com",
     // Cloudflare Access team (same team as Operating Board, CMP and LDB Orders).
     "ACCESS_TEAM_DOMAIN": "https://ldb-duel-orders.cloudflareaccess.com",
-    // AUD tag of the Access application on order.kollectinc.com/api/admin (staff only).
+    // AUD tag of the Access application on pricelist.kollectinc.com/api/admin (staff only).
     "ADMIN_ACCESS_AUD": "",
     // "on" = customers must sign in through Cloudflare Access (approved emails). See docs/cloudflare-setup.md.
     "CUSTOMER_ACCESS": "off",

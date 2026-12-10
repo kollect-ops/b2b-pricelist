@@ -1,6 +1,6 @@
 # Kollect Order Portal
 
-Read README.md first. Wholesale price list and order form for Kollect's B2B customers at https://order.kollectinc.com. Customers pick products from a catalog kept in Google Sheets and submit an order; the order is saved and emailed to Kollect.
+Read README.md first. Wholesale price list and order form for Kollect's B2B customers at https://pricelist.kollectinc.com. Customers pick products from a catalog kept in Google Sheets and submit an order; the order is saved and emailed to Kollect.
 
 ## Stack
 - Cloudflare Worker (TypeScript, Hono, zod) in `src/`, D1 database, React + Vite app in `web/`, types shared in `shared/model.ts`. Same stack and Cloudflare account (ops@kollectinc.com) as Operating Board, CMP and LDB Orders.

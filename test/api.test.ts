@@ -15,8 +15,8 @@ beforeEach(async () => {
   ]);
 });
 
-const post = (body: unknown) => SELF.fetch('https://order.kollectinc.com/api/orders', {
-  method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://order.kollectinc.com', 'cf-connecting-ip': `10.0.0.${Math.floor(Math.random() * 250)}` }, body: JSON.stringify(body),
+const post = (body: unknown) => SELF.fetch('https://pricelist.kollectinc.com/api/orders', {
+  method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://pricelist.kollectinc.com', 'cf-connecting-ip': `10.0.0.${Math.floor(Math.random() * 250)}` }, body: JSON.stringify(body),
 });
 const order = (over: Record<string, unknown> = {}) => ({
   idempotencyKey: crypto.randomUUID(), companyName: 'Card Shop', currency: 'CAD',
@@ -25,14 +25,14 @@ const order = (over: Record<string, unknown> = {}) => ({
 
 describe('catalog', () => {
   it('serves products from the cache with security headers', async () => {
-    const res = await SELF.fetch('https://order.kollectinc.com/api/products?brand=Pokemon');
+    const res = await SELF.fetch('https://pricelist.kollectinc.com/api/products?brand=Pokemon');
     expect(res.status).toBe(200);
     expect(res.headers.get('x-frame-options')).toBe('DENY');
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(((await res.json()) as typeof catalog).products).toHaveLength(1);
   });
   it('rejects unknown brands', async () => {
-    expect((await SELF.fetch('https://order.kollectinc.com/api/products?brand=Nope')).status).toBe(400);
+    expect((await SELF.fetch('https://pricelist.kollectinc.com/api/products?brand=Nope')).status).toBe(400);
   });
 });
 
@@ -72,18 +72,18 @@ describe('orders', () => {
 
 describe('admin', () => {
   it('requires Cloudflare Access', async () => {
-    expect((await SELF.fetch('https://order.kollectinc.com/api/admin/orders')).status).toBe(401);
-    expect((await SELF.fetch('https://order.kollectinc.com/api/admin/refresh-catalog', { method: 'POST' })).status).toBe(401);
+    expect((await SELF.fetch('https://pricelist.kollectinc.com/api/admin/orders')).status).toBe(401);
+    expect((await SELF.fetch('https://pricelist.kollectinc.com/api/admin/refresh-catalog', { method: 'POST' })).status).toBe(401);
   });
   it('has no public cache-clear endpoint', async () => {
-    expect((await SELF.fetch('https://order.kollectinc.com/api/clear-cache')).status).toBe(404);
+    expect((await SELF.fetch('https://pricelist.kollectinc.com/api/clear-cache')).status).toBe(404);
   });
 });
 
 describe('abuse protection', () => {
   it('limits orders per IP to 5 a minute', async () => {
-    const send = () => SELF.fetch('https://order.kollectinc.com/api/orders', {
-      method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://order.kollectinc.com', 'cf-connecting-ip': '192.0.2.7' }, body: JSON.stringify(order()),
+    const send = () => SELF.fetch('https://pricelist.kollectinc.com/api/orders', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://pricelist.kollectinc.com', 'cf-connecting-ip': '192.0.2.7' }, body: JSON.stringify(order()),
     });
     const codes = [];
     for (let i = 0; i < 6; i++) codes.push((await send()).status);
