@@ -5,10 +5,12 @@
   "compatibility_date": "2025-09-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
-  // Only the custom domain serves the app, so nothing sits outside Cloudflare Access or the WAF.
-  "workers_dev": false,
+  // LAUNCH STEP: the first deploy runs on workers.dev only, for testing, while Replit still serves
+  // pricelist.kollectinc.com. At cut-over: delete the Replit `pricelist` A record in Cloudflare DNS,
+  // set "workers_dev" to false and uncomment "routes" (then only the custom domain serves the app).
+  "workers_dev": true,
   "preview_urls": false,
-  "routes": [{ "pattern": "pricelist.kollectinc.com", "custom_domain": true }],
+  // "routes": [{ "pattern": "pricelist.kollectinc.com", "custom_domain": true }],
   // React UI built by Vite; the Worker handles /api/* first, everything else is the single-page app.
   "assets": {
     "directory": "./web/dist",
