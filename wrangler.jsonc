@@ -5,10 +5,12 @@
   "compatibility_date": "2025-09-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
-  // Only the custom domain serves the app (workers.dev and preview URLs stay off).
+  // Only pricelist.kollectinc.com serves the app (workers.dev and preview URLs stay off).
+  // It is a zone route, not a custom domain: the dashboard refused the custom domain at launch
+  // (2026-12-10), so DNS has a proxied AAAA `pricelist` -> 100:: and this route sends it to the Worker.
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "pricelist.kollectinc.com", "custom_domain": true }],
+  "routes": [{ "pattern": "pricelist.kollectinc.com/*", "zone_name": "kollectinc.com" }],
   // React UI built by Vite; the Worker handles /api/* first, everything else is the single-page app.
   "assets": {
     "directory": "./web/dist",
