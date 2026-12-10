@@ -10,6 +10,11 @@ import type { Currency, Product } from './model';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/**
+ * 0 means "price on request": the sheet has no price (or says Ask) for this currency. The page shows
+ * "Ask", customers can still order it, and the server saves the line with no price and leaves it out
+ * of the total (src/lib/orders.ts).
+ */
 export function effectivePrice(item: Product, currency: Currency | string, fx: Record<string, number>): number {
   const applyFx = (cad: number) => (currency === 'GBP' || currency === 'EUR' ? cad * (fx[currency] || 1) : cad);
   const isUsd = currency === 'USD';
@@ -43,5 +48,7 @@ export function displayCategory(item: { category: string; tab?: string; casePric
   if (isCasePriced && !cat.toLowerCase().includes('case')) cat += ' (Case)';
   return cat;
 }
+
+export const isPriceOnRequest = (item: Product, currency: Currency | string, fx: Record<string, number>) => !(effectivePrice(item, currency, fx) > 0);
 
 export const currencySymbol = (c: string) => (c === 'GBP' ? '£' : c === 'EUR' ? '€' : '$');

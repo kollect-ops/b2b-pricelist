@@ -28,9 +28,10 @@ export type OrderInput = z.infer<typeof orderSchema>;
  * one batch, and returns it. A repeated idempotency key returns the first order instead of a copy.
  */
 export async function createOrder(env: Env, input: OrderInput, meta: { contactEmail: string | null; country: string | null }): Promise<{ response: OrderResponse; email?: EmailOrder }> {
-  const existing = await env.DB.prepare('SELECT id, total_amount_cents, currency FROM orders WHERE idempotency_key = ?')
-    .bind(input.idempotencyKey).first<{ id: string; total_amount_cents: number; currency: string }>();
-  if (existing) return { response: { orderId: existing.id, totalAmount: existing.total_amount_cents / 100, currency: existing.currency as OrderInput['currency'], duplicate: true } };
+  const existing = await env.DB.prepare('SELECT id, total_amount_cents, currency, price_on_request_items FROM orders WHERE idempotency_key = ?')
+    .bind(input.idempotencyKey).first<{ id: string; total_amount_cents: number; currency: string; price_on_request_items: number }>();
+  if (existing) return { response: { orderId: existing.id, totalAmount: existing.total_amount_cents / 100, currency: existing.currency as OrderInput['currency'],
+    priceOnRequestItems: existing.price_on_request_items, duplicate: true } };
 
   const fx = await getFx(env);
   const catalogs = new Map<string, Map<string, Product>>();
@@ -40,11 +41,13 @@ export async function createOrder(env: Env, input: OrderInput, meta: { contactEm
     if (!catalogs.has(item.brand)) catalogs.set(item.brand, new Map((await getCatalog(env, item.brand)).products.map((p) => [p.id, p])));
     const product = catalogs.get(item.brand)!.get(item.productId);
     if (!product) throw new HttpError(422, 'Some products in your order are no longer in the price list. Please reload the page and review your order.');
+    // No price in the catalog for this currency = price on request ("Ask"): saved with no price,
+    // left out of the total, and quoted by Kollect later. The browser can never set a price.
     const price = effectivePrice(product, input.currency, fx);
-    if (!(price > 0)) throw new HttpError(422, `"${product.setName}" has no price right now. Please remove it from your order.`);
-    const unit = toCents(price);
+    const priceOnRequest = !(price > 0);
+    const unit = priceOnRequest ? 0 : toCents(price);
     lines.push({ setName: product.setName, category: displayCategory(product), language: product.language, tab: product.tab,
-      upcBox: product.upcBox ?? null, unitPriceCents: unit, quantity: item.quantity, lineTotalCents: unit * item.quantity });
+      upcBox: product.upcBox ?? null, unitPriceCents: unit, quantity: item.quantity, lineTotalCents: unit * item.quantity, priceOnRequest });
     productIds.push({ id: product.id, brand: product.brand });
   }
 
@@ -53,16 +56,17 @@ export async function createOrder(env: Env, input: OrderInput, meta: { contactEm
     notes: input.notes || null, currency: input.currency,
     totalQuantity: lines.reduce((s, l) => s + l.quantity, 0),
     totalAmountCents: lines.reduce((s, l) => s + l.lineTotalCents, 0),
+    priceOnRequestItems: lines.filter((l) => l.priceOnRequest).length,
     items: lines,
   };
   try {
     await env.DB.batch([
-      env.DB.prepare(`INSERT INTO orders (id, idempotency_key, created_at, company_name, contact_email, notes, currency, total_quantity, total_amount_cents, ip_country)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(order.id, input.idempotencyKey, order.createdAt, order.companyName, order.contactEmail,
-        order.notes, order.currency, order.totalQuantity, order.totalAmountCents, meta.country),
-      ...lines.map((l, i) => env.DB.prepare(`INSERT INTO order_items (order_id, line, product_id, brand, tab, set_name, category, language, upc_box, unit_price_cents, quantity, line_total_cents)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(order.id, i + 1, productIds[i]!.id, productIds[i]!.brand, l.tab, l.setName, l.category, l.language,
-        l.upcBox, l.unitPriceCents, l.quantity, l.lineTotalCents)),
+      env.DB.prepare(`INSERT INTO orders (id, idempotency_key, created_at, company_name, contact_email, notes, currency, total_quantity, total_amount_cents, price_on_request_items, ip_country)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(order.id, input.idempotencyKey, order.createdAt, order.companyName, order.contactEmail,
+        order.notes, order.currency, order.totalQuantity, order.totalAmountCents, order.priceOnRequestItems, meta.country),
+      ...lines.map((l, i) => env.DB.prepare(`INSERT INTO order_items (order_id, line, product_id, brand, tab, set_name, category, language, upc_box, unit_price_cents, quantity, line_total_cents, price_on_request)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(order.id, i + 1, productIds[i]!.id, productIds[i]!.brand, l.tab, l.setName, l.category, l.language,
+        l.upcBox, l.unitPriceCents, l.quantity, l.lineTotalCents, l.priceOnRequest ? 1 : 0)),
       env.DB.prepare("INSERT INTO order_events (order_id, type, created_at) VALUES (?, 'order.submitted', ?)").bind(order.id, order.createdAt),
     ]);
   } catch (err) {
@@ -70,7 +74,7 @@ export async function createOrder(env: Env, input: OrderInput, meta: { contactEm
     if (/UNIQUE/i.test(String(err))) return createOrder(env, input, meta);
     throw err;
   }
-  return { response: { orderId: order.id, totalAmount: order.totalAmountCents / 100, currency: input.currency }, email: order };
+  return { response: { orderId: order.id, totalAmount: order.totalAmountCents / 100, currency: input.currency, priceOnRequestItems: order.priceOnRequestItems }, email: order };
 }
 
 /** Sends the order email and records the outcome. Failures are retried by the cron (sendPendingEmails). */
@@ -101,8 +105,8 @@ export async function loadOrder(env: Env, id: string): Promise<EmailOrder> {
   const { results } = await env.DB.prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY line').bind(id).all<Record<string, any>>();
   return {
     id: o.id, createdAt: o.created_at, companyName: o.company_name, contactEmail: o.contact_email, notes: o.notes, currency: o.currency,
-    totalQuantity: o.total_quantity, totalAmountCents: o.total_amount_cents,
+    totalQuantity: o.total_quantity, totalAmountCents: o.total_amount_cents, priceOnRequestItems: o.price_on_request_items ?? 0,
     items: results.map((i) => ({ setName: i.set_name, category: i.category, language: i.language, tab: i.tab, upcBox: i.upc_box,
-      unitPriceCents: i.unit_price_cents, quantity: i.quantity, lineTotalCents: i.line_total_cents })),
+      unitPriceCents: i.unit_price_cents, quantity: i.quantity, lineTotalCents: i.line_total_cents, priceOnRequest: !!i.price_on_request })),
   };
 }

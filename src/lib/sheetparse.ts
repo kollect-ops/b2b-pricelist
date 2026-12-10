@@ -67,12 +67,23 @@ const posInt = (v: string | undefined) => {
 };
 /** Like parseFloat(v || '0') in the Replit code, but never NaN. */
 const floatOr0 = (v: string | undefined) => parseFloat((v ?? '').replace(/[^0-9.]/g, '') || '0') || 0;
+const PRICE_FIELDS = ['unitPrice', 'unitPriceUsd', 'packPrice', 'packPriceUsd', 'displayPrice', 'displayPriceUsd', 'boxPrice', 'boxPriceUsd', 'casePrice', 'casePriceUsd'] as const;
+/** A price cell that asks the customer to enquire ("Ask", "TBD", "Price on request"). */
+export const isAskText = (v: string | undefined) => !!v && /\bask\b|\btb[ad]\b|on request|inquire|enquire/i.test(v);
+/** Empty, or a zero amount like "$0.00". */
+const isBlankPrice = (v: string | undefined) => !v || /^[\s$€£,]*0*(\.0*)?\s*$/.test(v);
+const isAmount = (v: string | undefined) => !!v && /^[\s$€£,.\d]+$/.test(v) && posFloat(v) !== undefined;
 const httpLink = (v: string | undefined) =>
   v && (v.startsWith('http://') || v.startsWith('https://')) ? v.replace(/(drive\.google\.com\/open\?id=[^&/\s]+)\/view/i, '$1') : undefined;
 
 /**
  * Parses one tab (rows as displayed, from column A). `links` are the hyperlinks behind column A by
- * 0-based row (read for Pop Mart tabs only). Rows without a name or a positive price are skipped.
+ * 0-based row (read for Pop Mart tabs only). Rows without a name are skipped.
+ *
+ * A named row with no price is kept as "price on request" (the page shows "Ask", effectivePrice is 0)
+ * when its price cell is empty, zero or says ask/TBD and either the cell says ask or the row has other
+ * data (so stray titles and notes in the name column stay out). Any other text in the price cell,
+ * like "N/A" or "Sold out", still skips the row.
  */
 export function parseTab(sheetName: string, rows: string[][], links: Record<number, string> = {}): { products: Product[]; timestamp?: string } {
   if (rows.length < 2) return { products: [] };
@@ -137,9 +148,13 @@ export function parseTab(sheetName: string, rows: string[][], links: Record<numb
     const p: Partial<Product> = { category: sheetName, language: langFromSheet, unitPrice: 0 };
     let setName = '';
     let productLink: string | undefined;
+    let nameCol = productIdx;
+    let priceCols: number[] = [];
 
     if (brand === 'Pop Mart') {
       setName = cell(row, productIdx) || colB || '';
+      nameCol = cell(row, productIdx) ? productIdx : 1;
+      priceCols = [9, 8]; // J unit, I display
       productLink = cell(row, linkIdx) || links[i] || undefined;
       p.unitsPerCase = (unitsPerCaseIdx >= 0 ? posInt(cell(row, unitsPerCaseIdx)) : posInt(colC));
       p.displayPrice = posFloat(cell(row, 8)); // I
@@ -149,6 +164,8 @@ export function parseTab(sheetName: string, rows: string[][], links: Record<numb
       p.imgLink = httpLink(cell(row, 10)); // K
     } else if (brand === 'Re-Ment') {
       setName = colC || '';
+      nameCol = 2;
+      priceCols = [10, 9]; // K unit, J box
       p.unitPrice = floatOr0(cell(row, 10)); // K
       p.unitsPerBox = posInt(colD);
       p.boxPrice = posFloat(cell(row, 9)); // J
@@ -156,6 +173,8 @@ export function parseTab(sheetName: string, rows: string[][], links: Record<numb
       p.imgLink = httpLink(cell(row, 13)); // N
     } else if (brand === 'Pokemon' && tabLower.includes('english packs')) {
       setName = cell(row, productIdx >= 0 ? productIdx : 0) || '';
+      nameCol = productIdx >= 0 ? productIdx : 0;
+      priceCols = [effectiveP1Idx >= 0 ? effectiveP1Idx : priceIdx];
       p.category = 'Booster Pack';
       if (langIdx >= 0) p.language = cell(row, langIdx) || langFromSheet;
       if (effectiveP1Idx >= 0) p.unitPrice = posFloat(cell(row, effectiveP1Idx)) ?? 0;
@@ -163,6 +182,7 @@ export function parseTab(sheetName: string, rows: string[][], links: Record<numb
       commonColumns(row, p);
     } else if (productIdx >= 0 && priceIdx >= 0) {
       setName = cell(row, productIdx) || '';
+      priceCols = [effectiveP1Idx >= 0 ? effectiveP1Idx : priceIdx];
       p.unitPrice = floatOr0(cell(row, priceIdx));
       if (categoryIdx >= 0) p.category = cell(row, categoryIdx) || sheetName;
       if (langIdx >= 0) p.language = cell(row, langIdx) || langFromSheet;
@@ -188,12 +208,23 @@ export function parseTab(sheetName: string, rows: string[][], links: Record<numb
       p.imgLink = httpLink(cell(row, imgLinkColIdx));
     } else {
       setName = colA || '';
+      nameCol = 0;
+      priceCols = [1];
       p.unitPrice = floatOr0(colB);
       p.category = colC || sheetName;
       if (colD) p.language = colD;
     }
 
-    if (!setName || !(p.unitPrice! > 0)) continue;
+    if (!setName) continue;
+    // "Ask" in the main price cell wins over any number in it or in the other price columns.
+    if (priceCols[0]! >= 0 && isAskText(cell(row, priceCols[0]!))) for (const k of PRICE_FIELDS) p[k] = k === 'unitPrice' ? 0 : undefined;
+    if (!(p.unitPrice! > 0)) {
+      p.unitPrice = 0;
+      const prices = priceCols.filter((c) => c >= 0).map((c) => cell(row, c));
+      if (prices.some((v) => !isBlankPrice(v) && !isAskText(v) && !isAmount(v))) continue; // "N/A", "Sold out", ...
+      const otherData = row.some((v, c) => c !== nameCol && c !== updatedIdx && !priceCols.includes(c) && !!v?.toString().trim());
+      if (!prices.some(isAskText) && !otherData) continue;
+    }
     if (brand === 'Pop Mart') p.category = 'PopMart Item';
     if (brand === 'Re-Ment') p.category = 'Re-Ment Item';
 

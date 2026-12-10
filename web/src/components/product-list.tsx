@@ -2,6 +2,7 @@ import { Input } from "@/components/ui/input";
 import { Check, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
+import { isPriceOnRequest } from "@shared/pricing";
 
 export interface Product {
   id: string;
@@ -30,6 +31,19 @@ export interface Product {
   casePriceUsd?: number;
   content?: string;
   imgLink?: string;
+}
+
+/** Shown instead of a price for products with no price on the price list. They can still be ordered. */
+function AskPrice() {
+  return (
+    <span
+      className="inline-block rounded-md bg-amber-100 px-2 py-0.5 text-[11px] sm:text-xs font-bold uppercase tracking-wide text-amber-800"
+      title="Price on request: add it to your order and Kollect will confirm the price with you."
+      data-testid="text-price-ask"
+    >
+      Ask
+    </span>
+  );
 }
 
 interface ProductListProps {
@@ -261,6 +275,9 @@ export function ProductList({ products, cart, onQtyChange, tabTimestamps = {}, s
                   const effectiveCasePrice = isUsd ? (product.casePriceUsd || product.casePrice) : (product.casePrice ? applyFx(product.casePrice) : undefined);
                   const orderPrice = (isChinese && effectiveCasePrice) ? effectiveCasePrice : effectivePrice;
                   const hasPrice = effectivePrice > 0;
+                  // Same rule the server uses: no price for this currency = price on request.
+                  const isAsk = isPriceOnRequest({ ...product, tab: product.tab || '' }, currency, fxRates ?? {});
+                  const noPrice = isAsk ? <AskPrice /> : 'N/A';
                   const fmt = (val: number | undefined, decimals = 2) => val && val > 0 ? `${currencySymbol}${val.toFixed(decimals)}` : 'N/A';
                   
                   return (
@@ -335,11 +352,11 @@ export function ProductList({ products, cart, onQtyChange, tabTimestamps = {}, s
                             </td>
                           )}
                           <td className={cn("p-1 sm:p-4 text-center font-medium text-[11px] sm:text-sm transition-colors", isAdded ? "text-blue-400" : "text-slate-400")}>
-                            {hasPrice ? `${currencySymbol}${Math.ceil(effectivePrice)}` : 'N/A'}
+                            {hasPrice ? `${currencySymbol}${Math.ceil(effectivePrice)}` : noPrice}
                           </td>
                           {hasCasePrice && (
                             <td className={cn("p-1 sm:p-4 text-center font-bold text-[11px] sm:text-sm transition-colors hidden sm:table-cell", isAdded ? "text-blue-700" : "text-slate-700")}>
-                              {hasPrice ? `${currencySymbol}${Math.ceil(effectiveCasePrice ?? 0).toLocaleString()}` : 'N/A'}
+                              {hasPrice ? `${currencySymbol}${Math.ceil(effectiveCasePrice ?? 0).toLocaleString()}` : noPrice}
                             </td>
                           )}
                         </>
@@ -424,7 +441,7 @@ export function ProductList({ products, cart, onQtyChange, tabTimestamps = {}, s
                             </>
                           )}
                           <td className={cn("p-1 sm:p-4 text-center font-bold text-[11px] sm:text-sm transition-colors", isAdded ? "text-blue-700" : "text-slate-700")}>
-                            {hasPrice ? (isRiftBound ? `${currencySymbol}${Math.ceil(effectivePrice)}` : fmt(effectivePrice, isPackMode ? 2 : 0)) : 'N/A'}
+                            {hasPrice ? (isRiftBound ? `${currencySymbol}${Math.ceil(effectivePrice)}` : fmt(effectivePrice, isPackMode ? 2 : 0)) : noPrice}
                           </td>
                           {hasPercentColumn && (
                             <td className={cn(
@@ -453,7 +470,7 @@ export function ProductList({ products, cart, onQtyChange, tabTimestamps = {}, s
                         </div>
                       </td>
                       <td className={cn("p-2 sm:p-4 text-center font-bold text-xs sm:text-base transition-colors", isAdded ? "text-blue-700" : "text-slate-900")}>
-                        {hasPrice ? `${currencySymbol}${(qty > 0 ? (orderPrice * qty) : 0).toLocaleString()}` : 'N/A'}
+                        {hasPrice ? `${currencySymbol}${(qty > 0 ? (orderPrice * qty) : 0).toLocaleString()}` : noPrice}
                       </td>
                       <td className="p-1 sm:p-4">
                         {isAdded && (

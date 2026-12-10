@@ -39,4 +39,5 @@ Read README.md first. Wholesale price list and order form for Kollect's B2B cust
 
 ## History
 Moved from Replit (kollect-price-list.replit.app) on 2026-12-09. The order page and the sheet parsing are the Replit code, ported unchanged except: orders send only product ids and quantities, the server prices them; no public cache-clear (the logo no longer clears the cache); currency default comes from `/api/config` (Cloudflare's country, `USD_HOSTS`) instead of ip-api.com; the success copy no longer promises the customer an email.
+Price on request (2026-12-10): a named sheet row with an empty, zero or "Ask"/"TBD" price is kept (`parseTab`), shown as "Ask", and orderable. `effectivePrice` 0 = price on request; the server saves those lines with `price_on_request = 1`, leaves them out of the total, and the email marks them. "N/A", "Sold out" and other text still hide the row.
 Kept from Replit on purpose, to confirm with Kollect: USD with no USD column shows the CAD number, and GBP/EUR with no FX rate use rate 1 (`shared/pricing.ts`).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { determineBrand, isCatalogTab, parseFx, parseTab } from '../src/lib/sheetparse';
-import { effectivePrice, displayCategory } from '../shared/pricing';
+import { effectivePrice, displayCategory, isPriceOnRequest } from '../shared/pricing';
 import { orderEmail } from '../src/lib/email';
 import type { Product } from '../shared/model';
 
@@ -53,6 +53,38 @@ describe('parseTab', () => {
     expect(products[0]).toMatchObject({ setName: 'Sumikko Kitchen', unitPrice: 12, boxPrice: 96, unitsPerBox: 8, upcBox: '4521121', category: 'Re-Ment Item' });
   });
 
+  it('keeps products with no price or "Ask" as price on request, and skips stray titles and other text', () => {
+    const rows = [
+      ['Product', 'Category', 'P1 (CAD)', 'P1 (USD)', 'Packs / Box', 'Price Change'],
+      ['SV10 Glory', 'Booster Box', 'ASK', '$90', '30'],      // "Ask" wins over the USD number
+      ['SV11 Black', 'Booster Box', '', '', '30'],            // empty price, has other data
+      ['SV12 White', 'Booster Box', '$0.00'],                 // zero
+      ['Price on request item', '', 'TBD'],                   // says TBD, nothing else
+      ['--- Coming soon ---'],                                // stray title: skipped
+      ['Sold out box', 'Booster Box', 'Sold out'],            // other text: skipped
+      ['No price', 'Booster Box', 'N/A'],                     // N/A: skipped, as before
+    ];
+    const { products } = parseTab('Pokemon_Japanese', rows);
+    expect(products.map((p) => p.setName)).toEqual(['SV10 Glory', 'SV11 Black', 'SV12 White', 'Price on request item']);
+    for (const p of products) {
+      expect(p.unitPrice).toBe(0);
+      expect(p.unitPriceUsd).toBeUndefined();
+      for (const c of ['CAD', 'USD', 'GBP']) {
+        expect(effectivePrice(p, c, { GBP: 0.5 })).toBe(0);
+        expect(isPriceOnRequest(p, c, { GBP: 0.5 })).toBe(true);
+      }
+    }
+  });
+
+  it('keeps Pop Mart and Re-Ment rows marked Ask', () => {
+    const pop = ['', 'Labubu Ask', '72 units', '', '', '', '', '', 'Ask', 'ask'];
+    expect(parseTab('Pop Mart', [['Image', 'Name'], pop]).products[0]).toMatchObject({ setName: 'Labubu Ask', unitPrice: 0 });
+    const rement = ['4521121', '', 'Sumikko Ask', '8', '', '', '', '', '', 'Ask', 'Ask'];
+    const [r] = parseTab('Re-Ment', [['UPC'], rement]).products;
+    expect(r).toMatchObject({ setName: 'Sumikko Ask', unitPrice: 0, upcBox: '4521121' });
+    expect(isPriceOnRequest(r!, 'CAD', {})).toBe(true);
+  });
+
   it('skips the second row of Korean Pokemon tabs', () => {
     const rows = [['Product', 'Price'], ['sub-header', '1'], ['Terastal Festival', '$80']];
     expect(parseTab('Pokemon_Korean', rows).products.map((p) => p.setName)).toEqual(['Terastal Festival']);
@@ -79,12 +111,28 @@ describe('effectivePrice (same rule as the Replit page)', () => {
 describe('order email', () => {
   it('escapes customer and sheet values', () => {
     const { html, subject } = orderEmail({ id: 'KO-1', createdAt: 0, companyName: '<script>alert(1)</script>', contactEmail: null, notes: '"><img src=x>',
-      currency: 'CAD', totalQuantity: 1, totalAmountCents: 100,
-      items: [{ setName: '<b>x</b>', category: null, language: null, tab: 't', upcBox: '<i>', unitPriceCents: 100, quantity: 1, lineTotalCents: 100 }] });
+      currency: 'CAD', totalQuantity: 1, totalAmountCents: 100, priceOnRequestItems: 0,
+      items: [{ setName: '<b>x</b>', category: null, language: null, tab: 't', upcBox: '<i>', unitPriceCents: 100, quantity: 1, lineTotalCents: 100, priceOnRequest: false }] });
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('<img');
     expect(html).not.toContain('<b>x');
     expect(html).toContain('&lt;script&gt;');
     expect(subject).toContain('PO - $1 CAD');
+  });
+});
+
+describe('order email with price-on-request lines', () => {
+  it('marks them, leaves them out of the total and flags the order', () => {
+    const { html, text, subject } = orderEmail({ id: 'KO-2', createdAt: 0, companyName: 'Shop', contactEmail: null, notes: null,
+      currency: 'CAD', totalQuantity: 3, totalAmountCents: 12000, priceOnRequestItems: 1,
+      items: [
+        { setName: 'Priced', category: 'Box', language: 'JP', tab: 't', upcBox: null, unitPriceCents: 12000, quantity: 1, lineTotalCents: 12000, priceOnRequest: false },
+        { setName: 'Asked', category: 'Box', language: 'JP', tab: 't', upcBox: null, unitPriceCents: 0, quantity: 2, lineTotalCents: 0, priceOnRequest: true },
+      ] });
+    expect(subject).toBe('Shop PO - $120 CAD + 1 price on request (KO-2)');
+    expect(html).toContain('Price on request');
+    expect(html).not.toContain('$0');
+    expect(text).toContain('2 x Asked -  Box JP @ PRICE ON REQUEST'.replace('-  Box', '- Box'));
+    expect(text).toContain('Order Total: 3, $120 CAD + 1 price on request');
   });
 });
