@@ -1,0 +1,58 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "order-portal",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // LAUNCH STEP: the first deploy runs on workers.dev only, for testing, while Replit still serves
+  // pricelist.kollectinc.com. At cut-over: delete the Replit `pricelist` A record in Cloudflare DNS,
+  // set "workers_dev" to false and uncomment "routes" (then only the custom domain serves the app).
+  "workers_dev": true,
+  "preview_urls": false,
+  // "routes": [{ "pattern": "pricelist.kollectinc.com", "custom_domain": true }],
+  // React UI built by Vite; the Worker handles /api/* first, everything else is the single-page app.
+  "assets": {
+    "directory": "./web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/robots.txt"]
+  },
+  // Catalog refresh (one brand per run, so each run stays small) and retry of order emails that failed.
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "b2b-price-list",
+      "database_id": "c588759e-28b0-43e3-82cc-d0db69e670f2",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Per-IP limits. namespace_id is any number unique within the Cloudflare account.
+  "ratelimits": [
+    { "name": "ORDER_LIMITER", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } },
+    { "name": "API_LIMITER", "namespace_id": "4102", "simple": { "limit": 120, "period": 60 } }
+  ],
+  "vars": {
+    "ENVIRONMENT": "production",
+    // The Google workbook holding the catalog tabs and the FX List tab.
+    "CATALOG_SHEET_ID": "1rnsmkAMHVBtxcf9QF8yy6tEv3D4r4Thpryhpuz5ojto",
+    // Workspace mailbox the robot account sends order emails as (domain-wide delegation, gmail.send only).
+    "ORDER_SENDER": "admin@kollectinc.com",
+    // Where every order goes. Comma-separated.
+    "ORDER_RECIPIENTS": "admin@kollectinc.com",
+    // Cloudflare Access team (same team as Operating Board, CMP and LDB Orders).
+    "ACCESS_TEAM_DOMAIN": "https://ldb-duel-orders.cloudflareaccess.com",
+    // AUD tag of the Access application on pricelist.kollectinc.com/api/admin (staff only).
+    "ADMIN_ACCESS_AUD": "",
+    // "on" = customers must sign in through Cloudflare Access (approved emails). See docs/cloudflare-setup.md.
+    "CUSTOMER_ACCESS": "off",
+    // AUD tag of the Access application on the whole host, used only when CUSTOMER_ACCESS is on.
+    "CUSTOMER_ACCESS_AUD": "",
+    // Turnstile site key (public). The secret goes in with `npx wrangler secret put TURNSTILE_SECRET`.
+    "TURNSTILE_SITE_KEY": "",
+    // Hostnames that show USD by default (as tcg.kollectinc.com did on Replit).
+    "USD_HOSTS": "tcg.kollectinc.com"
+  }
+  // Secrets (npx wrangler secret put NAME): GOOGLE_SERVICE_ACCOUNT, TURNSTILE_SECRET.
+}
