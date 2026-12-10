@@ -12,7 +12,7 @@ Workers & Pages → Create → Import a repository → `kollect-ops/b2b-pricelis
 - Production branch: `main`.
 Secrets: `npx wrangler secret put GOOGLE_SERVICE_ACCOUNT` (and `TURNSTILE_SECRET` if used).
 
-The custom domain `pricelist.kollectinc.com` is created by the first deploy (`routes` in `wrangler.jsonc`), with its DNS record and certificate. **Before that deploy, delete the old `pricelist` A record (34.111.179.208, the Replit app) in Cloudflare DNS**, or the deploy fails because the name is taken. That deletion is the cut-over moment: the Replit page stops answering on pricelist.kollectinc.com.
+`pricelist.kollectinc.com` reaches the Worker through a zone route (`routes` in `wrangler.jsonc`) and a proxied DNS record: AAAA `pricelist` -> `100::` (orange cloud on), added by hand on 2026-12-10 after the old Replit A record (34.111.179.208) was deleted. The dashboard refused a Worker custom domain that night ("No zones match"), so do not switch back to `custom_domain` without removing that DNS record first. Rollback to Replit: delete the AAAA record and add A `pricelist` -> 34.111.179.208, DNS only.
 
 ## 3. Staff access (required)
 Zero Trust (team `ldb-duel-orders`) → Access → Applications → Add → Self-hosted:

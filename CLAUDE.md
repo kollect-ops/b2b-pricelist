@@ -34,7 +34,7 @@ Read README.md first. Wholesale price list and order form for Kollect's B2B cust
 - New staff-only endpoints go under `/api/admin` (behind Access). Customer endpoints that change state must be POST and call `assertSameOrigin` and `rateLimit`.
 - Never email an address typed by a visitor (the portal must not become a spam relay). Only `ORDER_RECIPIENTS` and the Access-verified customer email.
 - Do not remove the `401 Games` tab exclusion until Kollect says it is ready.
-- Keep `workers_dev` and `preview_urls` false: only the custom domain may serve the app.
+- Keep `workers_dev` and `preview_urls` false: only pricelist.kollectinc.com may serve the app (zone route in `wrangler.jsonc` plus a proxied AAAA `pricelist` -> `100::` DNS record, both needed).
 - Run `npm test` and `npm run typecheck` before pushing.
 
 ## History
