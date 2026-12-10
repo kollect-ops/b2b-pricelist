@@ -21,9 +21,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "order-portal",
-      // Paste the id printed by `npx wrangler d1 create order-portal`
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_name": "b2b-price-list",
+      "database_id": "c588759e-28b0-43e3-82cc-d0db69e670f2",
       "migrations_dir": "migrations"
     }
   ],

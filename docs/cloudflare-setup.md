@@ -3,15 +3,12 @@
 Cloudflare account: ops@kollectinc.com. The kollectinc.com zone must be in this account.
 
 ## 1. Database
-```sh
-npx wrangler d1 create order-portal     # paste the database_id into wrangler.jsonc
-npm run db:migrate:remote
-```
+D1 database `b2b-price-list` (created 2026-12-09, id in `wrangler.jsonc`). The deploy command applies migrations.
 
 ## 2. Deploy from GitHub (Workers Builds)
 Workers & Pages → Create → Import a repository → `kollect-ops/b2b-pricelist`.
 - Build command: `npm ci && npm run build`
-- Deploy command: `npx wrangler d1 migrations apply order-portal --remote && npx wrangler deploy`
+- Deploy command: `npx wrangler d1 migrations apply b2b-price-list --remote && npx wrangler deploy`
 - Production branch: `main`.
 Secrets: `npx wrangler secret put GOOGLE_SERVICE_ACCOUNT` (and `TURNSTILE_SECRET` if used).
 
