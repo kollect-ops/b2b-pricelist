@@ -22,6 +22,9 @@ const COLS = [
   { key: 'usd', label: 'USD', width: 45, right: true },
 ] as const;
 
+/** Working tabs in the workbook that are not price lists (Mert, 2026-12-15): left out of the PDF. */
+export const isPdfExcludedTab = (tab: string) => /^(changelog|snapshot|staging)[_\s-]/i.test(tab.trim());
+
 const money = (v: number) => (v > 0 ? `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Ask');
 
 export interface PriceListInput {
@@ -56,11 +59,11 @@ export function priceListPdf(input: PriceListInput): Uint8Array {
   };
 
   for (const { brand, catalog } of input.catalogs) {
-    if (!catalog.products.length) continue;
+    if (!catalog.products.some((p) => !isPdfExcludedTab(p.tab))) continue;
     if (y - 60 < bottom) newPage();
     doc.text(page, MARGIN, y - 14, brand, { size: 15, font: 'bold' });
     y -= 22;
-    for (const [tab, products] of byTab(catalog.products)) {
+    for (const [tab, products] of byTab(catalog.products.filter((p) => !isPdfExcludedTab(p.tab)))) {
       if (y - 44 < bottom) newPage();
       const updated = catalog.tabTimestamps[tab];
       doc.text(page, MARGIN, y - 10, tab, { size: 10, font: 'bold', color: BLUE, maxWidth: 380 });
