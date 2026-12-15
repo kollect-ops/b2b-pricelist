@@ -491,9 +491,11 @@ export default function OrderForm() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4 sm:gap-6">
                   <img src={kollectLogo} alt="Kollect Logo" className="h-[110px] sm:h-[132px] w-auto shrink-0" />
-                  <PriceListLink turnstileSiteKey={config?.turnstileSiteKey ?? null} />
                   <div className="space-y-1 min-w-0 hidden sm:block">
-                    <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight truncate">PRICE LIST</h1>
+                    <div className="flex items-center gap-2">
+                      <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight truncate">PRICE LIST</h1>
+                      <PriceListLink turnstileSiteKey={config?.turnstileSiteKey ?? null} />
+                    </div>
                     <p className="text-blue-600 font-medium text-sm">
                       Today is {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
                     </p>
