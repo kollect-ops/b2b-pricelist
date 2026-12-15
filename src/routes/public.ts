@@ -5,6 +5,7 @@ import { getCatalog, getFx } from '../lib/catalog';
 import { createOrder, orderSchema, sendOrderEmail } from '../lib/orders';
 import { assertSameOrigin, clientIp, rateLimit, verifyTurnstile } from '../lib/security';
 import { HttpError, list } from '../lib/util';
+import { buildPriceListPdf, createLink, linkRequestSchema, redeemLink, sendLinkEmail } from '../lib/pricelist-link';
 
 // Customer API. Behind customerGate (src/index.ts): open, or approved emails only.
 export const publicApi = new Hono<AppEnv>();
@@ -37,4 +38,33 @@ publicApi.post('/orders', async (c) => {
   const { response, email } = await createOrder(c.env, parsed.data, { contactEmail: c.get('customerEmail'), country });
   if (email) c.executionCtx.waitUntil(sendOrderEmail(c.env, email));
   return c.json(response, response.duplicate ? 200 : 201);
+});
+
+/**
+ * Full price list PDF for sales staff: emails a download link to an allowed address. The answer is
+ * the same whether or not the address is allowed, so the form does not reveal who is on the list.
+ */
+publicApi.post('/pricelist-link', async (c) => {
+  assertSameOrigin(c.req.raw, c.env);
+  const ip = clientIp(c.req.raw);
+  await rateLimit(c.env.LINK_LIMITER, `link:${ip}`);
+  const parsed = linkRequestSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? 'Invalid request');
+  await verifyTurnstile(c.env, parsed.data.turnstileToken, ip);
+  const link = await createLink(c.env, parsed.data.email, new URL(c.req.url).origin);
+  if (link) c.executionCtx.waitUntil(sendLinkEmail(c.env, link).catch((e) => console.error('price list link email', String(e))));
+  return c.json({ ok: true }, 202);
+});
+
+/** The emailed link. Builds the PDF from the current catalog. */
+publicApi.get('/pricelist.pdf', async (c) => {
+  const email = await redeemLink(c.env, c.req.query('t') ?? '');
+  if (!email) return c.text('This download link has expired or has been used too many times. Ask for a new one on the price list page.', 410);
+  const now = new Date();
+  const pdf = await buildPriceListPdf(c.env, email, now);
+  const date = now.toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
+  return new Response(pdf, { headers: {
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="Kollect-Price-List-${date}.pdf"`,
+  } });
 });

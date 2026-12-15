@@ -3,6 +3,7 @@ export interface Env {
   ASSETS: Fetcher;
   ORDER_LIMITER: RateLimit;
   API_LIMITER: RateLimit;
+  LINK_LIMITER: RateLimit;
   ENVIRONMENT: string;
   CATALOG_SHEET_ID: string;
   ORDER_SENDER: string;
@@ -13,6 +14,7 @@ export interface Env {
   CUSTOMER_ACCESS_AUD: string;
   TURNSTILE_SITE_KEY: string;
   USD_HOSTS: string;
+  PRICELIST_EMAILS: string;
   // Secrets
   GOOGLE_SERVICE_ACCOUNT?: string;
   TURNSTILE_SECRET?: string;

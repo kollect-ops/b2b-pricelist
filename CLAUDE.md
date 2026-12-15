@@ -21,6 +21,7 @@ Read README.md first. Wholesale price list and order form for Kollect's B2B cust
 | `shared/pricing.ts` | `effectivePrice`: the one price rule, used by the page and the server |
 | `src/lib/orders.ts` | Validate, price, save (with event), email, retry |
 | `src/lib/email.ts` | Order email (all values escaped) |
+| `src/lib/pricelist-link.ts`, `src/lib/pricelist-pdf.ts`, `src/lib/pdf.ts` | Staff price list PDF: hidden "link" next to the logo (`web/src/components/pricelist-link.tsx`) emails a 24-hour download link to `PRICELIST_EMAILS` addresses; the PDF is built on download by a small built-in PDF writer (no library, keeps CPU low) |
 | `src/lib/access.ts` | Cloudflare Access token checks (admin always; customers when `CUSTOMER_ACCESS=on`) |
 | `src/lib/security.ts` | Headers, CSP, rate limits, same-origin check, Turnstile |
 | `src/hooks.ts` | Hook point for future order automations. `docs/automations.md` |
@@ -32,7 +33,7 @@ Read README.md first. Wholesale price list and order form for Kollect's B2B cust
 - Escape every customer- or sheet-supplied value placed in HTML (`escapeHtml`). Never log request bodies, order contents or tokens.
 - No secrets in the repo, `wrangler.jsonc` or logs. Secrets go in with `npx wrangler secret put` (`GOOGLE_SERVICE_ACCOUNT`, `TURNSTILE_SECRET`).
 - New staff-only endpoints go under `/api/admin` (behind Access). Customer endpoints that change state must be POST and call `assertSameOrigin` and `rateLimit`.
-- Never email an address typed by a visitor (the portal must not become a spam relay). Only `ORDER_RECIPIENTS` and the Access-verified customer email.
+- Never email an address typed by a visitor (the portal must not become a spam relay). Only `ORDER_RECIPIENTS`, the Access-verified customer email, and a typed address that `PRICELIST_EMAILS` allows (staff, price list link; at most 5 an hour per address). The price list PDF is only reachable through an emailed link: never serve it without a valid token.
 - Do not remove the `401 Games` tab exclusion until Kollect says it is ready.
 - Keep `workers_dev` and `preview_urls` false: only pricelist.kollectinc.com may serve the app (zone route in `wrangler.jsonc` plus a proxied AAAA `pricelist` -> `100::` DNS record, both needed).
 - Run `npm test` and `npm run typecheck` before pushing.
@@ -40,4 +41,5 @@ Read README.md first. Wholesale price list and order form for Kollect's B2B cust
 ## History
 Moved from Replit (kollect-price-list.replit.app) on 2026-12-09. The order page and the sheet parsing are the Replit code, ported unchanged except: orders send only product ids and quantities, the server prices them; no public cache-clear (the logo no longer clears the cache); currency default comes from `/api/config` (Cloudflare's country, `USD_HOSTS`) instead of ip-api.com; the success copy no longer promises the customer an email.
 Price on request (2026-12-10): a named sheet row with an empty, zero or "Ask"/"TBD" price is kept (`parseTab`), shown as "Ask", and orderable. `effectivePrice` 0 = price on request; the server saves those lines with `price_on_request = 1`, leaves them out of the total, and the email marks them. "N/A", "Sold out" and other text still hide the row.
+Staff price list PDF (2026-12-15): hidden white "link" text after the logo asks for an email; only `PRICELIST_EMAILS` (default `@kollectinc.com`) get a download link (24 h, 10 downloads, token stored hashed in D1 `pricelist_links`). The form answers the same for any address.
 Kept from Replit on purpose, to confirm with Kollect: USD with no USD column shows the CAD number, and GBP/EUR with no FX rate use rate 1 (`shared/pricing.ts`).

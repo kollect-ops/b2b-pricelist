@@ -5,5 +5,5 @@ const testEnv = env as unknown as { DB: D1Database; TEST_MIGRATIONS: Parameters<
 await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
 
 beforeEach(async () => {
-  await testEnv.DB.batch(['order_events', 'order_items', 'orders', 'settings'].map((t) => testEnv.DB.prepare(`DELETE FROM ${t}`)));
+  await testEnv.DB.batch(['order_events', 'order_items', 'orders', 'settings', 'pricelist_links'].map((t) => testEnv.DB.prepare(`DELETE FROM ${t}`)));
 });
