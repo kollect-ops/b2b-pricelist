@@ -30,3 +30,12 @@ adminApi.post('/orders/:id/resend-email', async (c) => {
   await sendOrderEmail(c.env, await loadOrder(c.env, c.req.param('id')));
   return c.json({ ok: true });
 });
+
+/** Who asked for the price list PDF link (allowed = 1: staff address, sent a link). */
+adminApi.get('/pricelist-requests', async (c) => {
+  const limit = Math.min(Number(c.req.query('limit') ?? 100) || 100, 500);
+  const { results } = await c.env.DB.prepare(
+    'SELECT email, created_at, country, allowed, alerted FROM pricelist_requests ORDER BY created_at DESC LIMIT ?',
+  ).bind(limit).all();
+  return c.json({ requests: results });
+});

@@ -6,7 +6,8 @@ import { Turnstile } from "@/components/turnstile";
 
 // Hidden "link" next to the logo (white on the white header) for Kollect sales staff. It asks for an
 // email; the server emails a download link for the full price list PDF to staff addresses only
-// (PRICELIST_EMAILS). It shows the same answer for any address, so it reveals nothing to customers.
+// (PRICELIST_EMAILS). Other addresses get nothing and Kollect is alerted. It shows the same answer for
+// any address, so it reveals nothing to customers.
 export function PriceListLink({ turnstileSiteKey }: { turnstileSiteKey: string | null }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -57,8 +58,8 @@ export function PriceListLink({ turnstileSiteKey }: { turnstileSiteKey: string |
               </>
             ) : (
               <form onSubmit={submit} className="space-y-4">
-                <p className="text-sm text-slate-600">Enter your work email and we will send you a link to the full price list (PDF).</p>
-                <Input type="email" required autoFocus autoComplete="email" placeholder="you@kollectinc.com" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" data-testid="input-pricelist-email" />
+                <p className="text-sm text-slate-600">Enter your email and we will send you a link to the full price list (PDF).</p>
+                <Input type="email" required autoFocus autoComplete="email" placeholder="Email address" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" data-testid="input-pricelist-email" />
                 {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} onToken={setToken} />}
                 {error && <p className="text-sm text-red-600">{error}</p>}
                 <Button type="submit" className="w-full" disabled={state === "sending"} data-testid="button-pricelist-send">

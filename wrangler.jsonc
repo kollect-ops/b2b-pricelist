@@ -56,7 +56,9 @@
     "USD_HOSTS": "tcg.kollectinc.com",
     // Who can get the full price list PDF (hidden "link" next to the logo): comma-separated
     // addresses and/or "@domain" entries. The download link is emailed only to these.
-    "PRICELIST_EMAILS": "@kollectinc.com"
+    "PRICELIST_EMAILS": "@kollectinc.com",
+    // Who is told when an address outside PRICELIST_EMAILS asks for the price list (that address gets nothing).
+    "PRICELIST_ALERT_TO": "admin@kollectinc.com"
   }
   // Secrets (npx wrangler secret put NAME): GOOGLE_SERVICE_ACCOUNT, TURNSTILE_SECRET.
 }

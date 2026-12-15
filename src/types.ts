@@ -15,6 +15,7 @@ export interface Env {
   TURNSTILE_SITE_KEY: string;
   USD_HOSTS: string;
   PRICELIST_EMAILS: string;
+  PRICELIST_ALERT_TO: string;
   // Secrets
   GOOGLE_SERVICE_ACCOUNT?: string;
   TURNSTILE_SECRET?: string;

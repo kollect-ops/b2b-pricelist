@@ -131,7 +131,23 @@ describe('price list PDF link', () => {
     expect(await staff.json()).toEqual(await stranger.json());
     const rows = await links();
     expect(rows.map((r) => r.email)).toEqual(['sales@kollectinc.com']);
-    expect(rows[0]!.token_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(rows[0]!.token_hash).toMatch(/^[0-9a-f]{64}$/);    const logged = await DB.prepare('SELECT email, allowed, alerted FROM pricelist_requests ORDER BY id').all();
+    expect(logged.results).toEqual([
+      { email: 'sales@kollectinc.com', allowed: 1, alerted: 0 },
+      { email: 'someone@example.com', allowed: 0, alerted: 1 },
+    ]);
+  });
+
+  it('alerts Kollect about an outside address once a day, and never sends it a link', async () => {
+    const { handleLinkRequest } = await import('../src/lib/pricelist-link');
+    const first = await handleLinkRequest(env as never, 'buyer@rival.com', 'https://pricelist.kollectinc.com', 'US');
+    expect(first.link).toBeUndefined();
+    expect(first.alert).toMatchObject({ email: 'buyer@rival.com', country: 'US', triesToday: 1 });
+    const again = await handleLinkRequest(env as never, 'buyer@rival.com', 'https://pricelist.kollectinc.com', 'US');
+    expect(again).toEqual({});
+    expect(await links()).toEqual([]);
+    const n = await DB.prepare('SELECT COUNT(*) AS n FROM pricelist_requests WHERE email = ?').bind('buyer@rival.com').first<{ n: number }>();
+    expect(n?.n).toBe(2);
   });
 
   it('refuses bad input, cross-site posts and too many requests', async () => {

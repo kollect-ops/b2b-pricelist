@@ -5,7 +5,7 @@ import { getCatalog, getFx } from '../lib/catalog';
 import { createOrder, orderSchema, sendOrderEmail } from '../lib/orders';
 import { assertSameOrigin, clientIp, rateLimit, verifyTurnstile } from '../lib/security';
 import { HttpError, list } from '../lib/util';
-import { buildPriceListPdf, createLink, linkRequestSchema, redeemLink, sendLinkEmail } from '../lib/pricelist-link';
+import { buildPriceListPdf, handleLinkRequest, linkRequestSchema, redeemLink, sendLinkEmail, sendOutsideAlert } from '../lib/pricelist-link';
 
 // Customer API. Behind customerGate (src/index.ts): open, or approved emails only.
 export const publicApi = new Hono<AppEnv>();
@@ -41,8 +41,8 @@ publicApi.post('/orders', async (c) => {
 });
 
 /**
- * Full price list PDF for sales staff: emails a download link to an allowed address. The answer is
- * the same whether or not the address is allowed, so the form does not reveal who is on the list.
+ * Full price list PDF for staff: emails a download link to an allowed address. Any other address gets
+ * nothing (Kollect is alerted instead). The answer is the same either way, so the form reveals nothing.
  */
 publicApi.post('/pricelist-link', async (c) => {
   assertSameOrigin(c.req.raw, c.env);
@@ -51,8 +51,10 @@ publicApi.post('/pricelist-link', async (c) => {
   const parsed = linkRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? 'Invalid request');
   await verifyTurnstile(c.env, parsed.data.turnstileToken, ip);
-  const link = await createLink(c.env, parsed.data.email, new URL(c.req.url).origin);
+  const country = (c.req.raw as { cf?: { country?: string } }).cf?.country ?? null;
+  const { link, alert } = await handleLinkRequest(c.env, parsed.data.email, new URL(c.req.url).origin, country);
   if (link) c.executionCtx.waitUntil(sendLinkEmail(c.env, link).catch((e) => console.error('price list link email', String(e))));
+  if (alert) c.executionCtx.waitUntil(sendOutsideAlert(c.env, alert).catch((e) => console.error('price list alert email', String(e))));
   return c.json({ ok: true }, 202);
 });
 
