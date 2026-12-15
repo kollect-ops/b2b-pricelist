@@ -52,6 +52,11 @@ export async function getCatalog(env: Env, brand: string, ctx?: { waitUntil(p: P
   return (await getSetting<ProductsResponse>(env, key(brand)))?.value ?? { products: [], tabTimestamps: {} };
 }
 
+/** The cached catalog only, never a Google read (an uncached brand is empty). For the price list PDF. */
+export async function getCachedCatalog(env: Env, brand: string): Promise<ProductsResponse> {
+  return (await getSetting<ProductsResponse>(env, key(brand)))?.value ?? { products: [], tabTimestamps: {} };
+}
+
 export async function getFx(env: Env): Promise<Record<string, number>> {
   return (await getSetting<Record<string, number>>(env, 'fx'))?.value ?? {};
 }

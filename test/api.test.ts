@@ -116,3 +116,79 @@ describe('abuse protection', () => {
     expect(codes[5]).toBe(429);
   });
 });
+
+describe('price list PDF link', () => {
+  const ask = (email: string, ip = `10.1.0.${Math.floor(Math.random() * 250)}`) => SELF.fetch('https://pricelist.kollectinc.com/api/pricelist-link', {
+    method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://pricelist.kollectinc.com', 'cf-connecting-ip': ip }, body: JSON.stringify({ email }),
+  });
+  const links = () => DB.prepare('SELECT email, token_hash FROM pricelist_links').all<{ email: string; token_hash: string }>().then((r) => r.results);
+
+  it('saves a link only for staff addresses, and answers the same for everyone', async () => {
+    const staff = await ask('Sales@KollectInc.com');
+    const stranger = await ask('someone@example.com');
+    expect(staff.status).toBe(202);
+    expect(stranger.status).toBe(202);
+    expect(await staff.json()).toEqual(await stranger.json());
+    const rows = await links();
+    expect(rows.map((r) => r.email)).toEqual(['sales@kollectinc.com']);
+    expect(rows[0]!.token_hash).toMatch(/^[0-9a-f]{64}$/);    const logged = await DB.prepare('SELECT email, allowed, alerted FROM pricelist_requests ORDER BY id').all();
+    expect(logged.results).toEqual([
+      { email: 'sales@kollectinc.com', allowed: 1, alerted: 0 },
+      { email: 'someone@example.com', allowed: 0, alerted: 1 },
+    ]);
+  });
+
+  it('alerts Kollect about an outside address once a day, and never sends it a link', async () => {
+    const { handleLinkRequest } = await import('../src/lib/pricelist-link');
+    const first = await handleLinkRequest(env as never, 'buyer@rival.com', 'https://pricelist.kollectinc.com', 'US');
+    expect(first.link).toBeUndefined();
+    expect(first.alert).toMatchObject({ email: 'buyer@rival.com', country: 'US', triesToday: 1 });
+    const again = await handleLinkRequest(env as never, 'buyer@rival.com', 'https://pricelist.kollectinc.com', 'US');
+    expect(again).toEqual({});
+    expect(await links()).toEqual([]);
+    const n = await DB.prepare('SELECT COUNT(*) AS n FROM pricelist_requests WHERE email = ?').bind('buyer@rival.com').first<{ n: number }>();
+    expect(n?.n).toBe(2);
+  });
+
+  it('refuses bad input, cross-site posts and too many requests', async () => {
+    expect((await ask('not an email')).status).toBe(400);
+    expect((await ask('a@kollectinc.com, b@evil.com')).status).toBe(400);
+    const codes = [];
+    for (let i = 0; i < 4; i++) codes.push((await ask('x@example.com', '192.0.2.9')).status);
+    expect(codes).toEqual([202, 202, 202, 429]);
+  });
+
+  it('downloads the PDF with the emailed token, and not without it', async () => {
+    const { createLink } = await import('../src/lib/pricelist-link');
+    const link = await createLink(env as never, 'sales@kollectinc.com', 'https://pricelist.kollectinc.com');
+    expect(link?.url).toMatch(/^https:\/\/pricelist\.kollectinc\.com\/api\/pricelist\.pdf\?t=[\w-]{43}$/);
+    const res = await SELF.fetch(link!.url);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/pdf');
+    expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="Kollect-Price-List-\d{4}-\d{2}-\d{2}\.pdf"$/);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const pdf = new TextDecoder('latin1').decode(await res.arrayBuffer());
+    expect(pdf.startsWith('%PDF-1.4')).toBe(true);
+    expect(pdf).toContain('(SV9)');
+    expect(pdf).toContain('($120.00)');
+    expect(pdf).toContain('($90.00)');
+    expect(pdf).toContain('(Ask)');
+    expect(pdf).toContain('sales@kollectinc.com');
+    expect((await SELF.fetch('https://pricelist.kollectinc.com/api/pricelist.pdf?t=wrong-token-wrong-token-wrong')).status).toBe(410);
+    expect((await SELF.fetch('https://pricelist.kollectinc.com/api/pricelist.pdf')).status).toBe(410);
+  });
+
+  it('stops working after it expires or is used up', async () => {
+    const { createLink, MAX_DOWNLOADS, LINK_TTL_MS } = await import('../src/lib/pricelist-link');
+    const used = await createLink(env as never, 'a@kollectinc.com', 'https://pricelist.kollectinc.com');
+    await DB.prepare('UPDATE pricelist_links SET downloads = ? WHERE email = ?').bind(MAX_DOWNLOADS, 'a@kollectinc.com').run();
+    expect((await SELF.fetch(used!.url)).status).toBe(410);
+    const old = await createLink(env as never, 'b@kollectinc.com', 'https://pricelist.kollectinc.com', Date.now() - LINK_TTL_MS - 1);
+    expect((await SELF.fetch(old!.url)).status).toBe(410);
+  });
+
+  it('sends at most 5 links an hour to one address', async () => {
+    for (let i = 0; i < 7; i++) await ask('busy@kollectinc.com');
+    expect((await links()).length).toBe(5);
+  });
+});

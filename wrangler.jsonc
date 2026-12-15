@@ -31,7 +31,8 @@
   // Per-IP limits. namespace_id is any number unique within the Cloudflare account.
   "ratelimits": [
     { "name": "ORDER_LIMITER", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } },
-    { "name": "API_LIMITER", "namespace_id": "4102", "simple": { "limit": 120, "period": 60 } }
+    { "name": "API_LIMITER", "namespace_id": "4102", "simple": { "limit": 120, "period": 60 } },
+    { "name": "LINK_LIMITER", "namespace_id": "4103", "simple": { "limit": 3, "period": 60 } }
   ],
   "vars": {
     "ENVIRONMENT": "production",
@@ -52,7 +53,12 @@
     // Turnstile site key (public). The secret goes in with `npx wrangler secret put TURNSTILE_SECRET`.
     "TURNSTILE_SITE_KEY": "",
     // Hostnames that show USD by default (as tcg.kollectinc.com did on Replit).
-    "USD_HOSTS": "tcg.kollectinc.com"
+    "USD_HOSTS": "tcg.kollectinc.com",
+    // Who can get the full price list PDF (hidden "link" next to the logo): comma-separated
+    // addresses and/or "@domain" entries. The download link is emailed only to these.
+    "PRICELIST_EMAILS": "@kollectinc.com",
+    // Who is told when an address outside PRICELIST_EMAILS asks for the price list (that address gets nothing).
+    "PRICELIST_ALERT_TO": "admin@kollectinc.com"
   }
   // Secrets (npx wrangler secret put NAME): GOOGLE_SERVICE_ACCOUNT, TURNSTILE_SECRET.
 }

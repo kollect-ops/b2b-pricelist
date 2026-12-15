@@ -48,9 +48,9 @@ describe('parseTab', () => {
   });
 
   it('reads Re-Ment by column position', () => {
-    const row = ['4521121', '', 'Sumikko Kitchen', '8', '', '', '', '', '', '$96', '$12'];
+    const row = ['4521121', '', 'Sumikko Kitchen', '8', '', '', '', '', '', '$96', '12.00', '$66', '$11'];
     const { products } = parseTab('Re-Ment', [['UPC'], row]);
-    expect(products[0]).toMatchObject({ setName: 'Sumikko Kitchen', unitPrice: 12, boxPrice: 96, unitsPerBox: 8, upcBox: '4521121', category: 'Re-Ment Item' });
+    expect(products[0]).toMatchObject({ setName: 'Sumikko Kitchen', unitPrice: 12, boxPrice: 96, boxPriceUsd: 66, unitPriceUsd: 11, unitsPerBox: 8, upcBox: '4521121', category: 'Re-Ment Item' });
   });
 
   it('keeps products with no price or "Ask" as price on request, and skips stray titles and other text', () => {
@@ -105,7 +105,12 @@ describe('effectivePrice (same rule as the Replit page)', () => {
   it('Pop Mart per display', () => expect(effectivePrice({ ...base, brand: 'Pop Mart', displayPrice: 240, unitPrice: 20 }, 'CAD', fx)).toBe(240));
   it('Re-Ment per box', () => expect(effectivePrice({ ...base, brand: 'Re-Ment', boxPrice: 96, unitPrice: 12 }, 'EUR', fx)).toBe(57.6));
   it('pack tabs per pack', () => expect(effectivePrice({ ...base, tab: 'One Piece Packs', upcPack: '1', packPrice: 6 }, 'CAD', fx)).toBe(6));
-  it('keeps the Replit USD fallback to the CAD number (to confirm with Kollect)', () => expect(effectivePrice(base, 'USD', fx)).toBe(100));
+  it('Re-Ment per case in USD from its USD column', () => expect(effectivePrice({ ...base, brand: 'Re-Ment', boxPrice: 96, boxPriceUsd: 66, unitPrice: 12, unitPriceUsd: 11 }, 'USD', fx)).toBe(66));
+  it('USD with no USD price converts the CAD price with the FX rate', () => {
+    expect(effectivePrice(base, 'USD', fx)).toBe(73);
+    expect(effectivePrice({ ...base, brand: 'Re-Ment', boxPrice: 96, unitPrice: 12 }, 'USD', fx)).toBe(70.08);
+    expect(effectivePrice({ ...base, tab: 'Pokemon_Chinese', casePrice: 900 }, 'USD', fx)).toBe(657);
+  });
 });
 
 describe('order email', () => {
@@ -134,5 +139,48 @@ describe('order email with price-on-request lines', () => {
     expect(html).not.toContain('$0');
     expect(text).toContain('2 x Asked -  Box JP @ PRICE ON REQUEST'.replace('-  Box', '- Box'));
     expect(text).toContain('Order Total: 3, $120 CAD + 1 price on request');
+  });
+});
+
+describe('price list PDF', () => {
+  it('writes a valid file with Latin-1 text and a correct cross-reference table', async () => {
+    const { PdfDocument, toLatin1, fitText, textWidth } = await import('../src/lib/pdf');
+    expect(toLatin1('Pokémon “Mega” – Ōkami ポケモン (x)')).toBe('Pokémon "Mega" - Okami ???? (x)');
+    expect(textWidth('0', 10)).toBeCloseTo(5.56);
+    expect(fitText('A very long product name indeed', 60, 8)).toMatch(/\.\.\.$/);
+    const doc = new PdfDocument('T');
+    const p = doc.addPage();
+    doc.text(p, 10, 10, 'a (b) \\ c');
+    doc.addPage();
+    const s = new TextDecoder('latin1').decode(doc.toBytes());
+    expect(s).toContain('(a \\(b\\) \\\\ c) Tj');
+    expect(s).toContain('/Count 2');
+    const xref = Number(s.match(/startxref\n(\d+)/)![1]);
+    expect(s.slice(xref, xref + 4)).toBe('xref');
+    const offsets = [...s.slice(xref).matchAll(/(\d{10}) 00000 n/g)].map((m) => Number(m[1]));
+    offsets.forEach((o, i) => expect(s.slice(o, o + `${i + 1} 0 obj`.length)).toBe(`${i + 1} 0 obj`));
+  });
+
+  it('lists every brand and tab, with CAD and USD prices and Ask, and the recipient', async () => {
+    const { priceListPdf } = await import('../src/lib/pricelist-pdf');
+    const base = { category: 'Booster Box', language: 'Japanese', brand: 'Pokemon', tab: 'Pokemon_Japanese Booster Box' };
+    const products: Product[] = Array.from({ length: 120 }, (_, i) => ({ ...base, id: `p${i}`, setName: `Set ${i}`, unitPrice: 100 + i, unitPriceUsd: i % 2 ? 80 : undefined }));
+    products.push({ ...base, id: 'ask', setName: 'Mystery', unitPrice: 0 });
+    const t0 = performance.now();
+    const pdf = new TextDecoder('latin1').decode(priceListPdf({
+      catalogs: [{ brand: 'Pokemon', catalog: { products, tabTimestamps: { 'Pokemon_Japanese Booster Box': 'March 30' } } }, { brand: 'Re-Ment', catalog: { products: [], tabTimestamps: {} } }],
+      fx: {}, generatedAt: new Date('2026-12-15T21:00:00Z'), recipient: 'sales@kollectinc.com',
+    }));
+    expect(performance.now() - t0).toBeLessThan(200);
+    expect(pdf).toContain('(Set 0)');
+    expect(pdf).toContain('(Set 119)');
+    expect(pdf).toContain('($101.00)');
+    expect(pdf).toContain('($80.00)');
+    expect(pdf).toContain('(Ask)');
+    expect(pdf).toContain('(Updated March 30)');
+    expect(pdf).toContain('(Pokemon_Japanese Booster Box \\(continued\\))');
+    expect(pdf).not.toContain('Re-Ment');
+    expect(pdf).toMatch(/Page 1 of [2-9]/);
+    expect(pdf).toContain('prepared for sales@kollectinc.com');
   });
 });
