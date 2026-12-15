@@ -4,9 +4,9 @@ import type { Currency, Product } from './model';
 // the server charges it (src/lib/orders.ts), so the page, the email and the saved order agree.
 // Ported unchanged from the Replit order page (getEffectivePrice in client/src/pages/order-form.tsx).
 //
-// Known behaviour kept from Replit, to confirm with Kollect (HANDOFF.md risk 7):
-// - USD with no USD column falls back to the CAD number (shown with a $ sign).
-// - GBP/EUR with no FX rate fall back to rate 1 (the CAD number).
+// USD uses the sheet's USD column when the row has one. Otherwise (no USD column, or an empty USD
+// cell) it is the CAD price converted with the FX List rate, like GBP and EUR (Mert, 2026-12-15).
+// Kept from Replit, to confirm with Kollect: a currency with no FX rate falls back to rate 1.
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -16,7 +16,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * of the total (src/lib/orders.ts).
  */
 export function effectivePrice(item: Product, currency: Currency | string, fx: Record<string, number>): number {
-  const applyFx = (cad: number) => (currency === 'GBP' || currency === 'EUR' ? cad * (fx[currency] || 1) : cad);
+  const applyFx = (cad: number) => (currency === 'USD' || currency === 'GBP' || currency === 'EUR' ? cad * (fx[currency] || 1) : cad);
   const isUsd = currency === 'USD';
   const tab = (item.tab || '').toLowerCase();
   const price = (() => {
@@ -30,7 +30,10 @@ export function effectivePrice(item: Product, currency: Currency | string, fx: R
       if (isUsd && item.displayPriceUsd) return item.displayPriceUsd;
       return applyFx(item.displayPrice);
     }
-    if (item.brand === 'Re-Ment' && item.boxPrice) return applyFx(item.boxPrice);
+    if (item.brand === 'Re-Ment' && item.boxPrice) {
+      if (isUsd && item.boxPriceUsd) return item.boxPriceUsd;
+      return applyFx(item.boxPrice);
+    }
     if (tab.includes('chinese') && item.casePrice) {
       if (isUsd && item.casePriceUsd) return item.casePriceUsd;
       return applyFx(item.casePrice);

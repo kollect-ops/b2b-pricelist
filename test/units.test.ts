@@ -48,9 +48,9 @@ describe('parseTab', () => {
   });
 
   it('reads Re-Ment by column position', () => {
-    const row = ['4521121', '', 'Sumikko Kitchen', '8', '', '', '', '', '', '$96', '$12'];
+    const row = ['4521121', '', 'Sumikko Kitchen', '8', '', '', '', '', '', '$96', '12.00', '$66', '$11'];
     const { products } = parseTab('Re-Ment', [['UPC'], row]);
-    expect(products[0]).toMatchObject({ setName: 'Sumikko Kitchen', unitPrice: 12, boxPrice: 96, unitsPerBox: 8, upcBox: '4521121', category: 'Re-Ment Item' });
+    expect(products[0]).toMatchObject({ setName: 'Sumikko Kitchen', unitPrice: 12, boxPrice: 96, boxPriceUsd: 66, unitPriceUsd: 11, unitsPerBox: 8, upcBox: '4521121', category: 'Re-Ment Item' });
   });
 
   it('keeps products with no price or "Ask" as price on request, and skips stray titles and other text', () => {
@@ -105,7 +105,12 @@ describe('effectivePrice (same rule as the Replit page)', () => {
   it('Pop Mart per display', () => expect(effectivePrice({ ...base, brand: 'Pop Mart', displayPrice: 240, unitPrice: 20 }, 'CAD', fx)).toBe(240));
   it('Re-Ment per box', () => expect(effectivePrice({ ...base, brand: 'Re-Ment', boxPrice: 96, unitPrice: 12 }, 'EUR', fx)).toBe(57.6));
   it('pack tabs per pack', () => expect(effectivePrice({ ...base, tab: 'One Piece Packs', upcPack: '1', packPrice: 6 }, 'CAD', fx)).toBe(6));
-  it('keeps the Replit USD fallback to the CAD number (to confirm with Kollect)', () => expect(effectivePrice(base, 'USD', fx)).toBe(100));
+  it('Re-Ment per case in USD from its USD column', () => expect(effectivePrice({ ...base, brand: 'Re-Ment', boxPrice: 96, boxPriceUsd: 66, unitPrice: 12, unitPriceUsd: 11 }, 'USD', fx)).toBe(66));
+  it('USD with no USD price converts the CAD price with the FX rate', () => {
+    expect(effectivePrice(base, 'USD', fx)).toBe(73);
+    expect(effectivePrice({ ...base, brand: 'Re-Ment', boxPrice: 96, unitPrice: 12 }, 'USD', fx)).toBe(70.08);
+    expect(effectivePrice({ ...base, tab: 'Pokemon_Chinese', casePrice: 900 }, 'USD', fx)).toBe(657);
+  });
 });
 
 describe('order email', () => {

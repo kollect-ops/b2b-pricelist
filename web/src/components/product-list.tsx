@@ -253,7 +253,8 @@ export function ProductList({ products, cart, onQtyChange, tabTimestamps = {}, s
                   const qty = cart[product.id] || 0;
                   const isAdded = qty > 0;
                   const isUsd = currency === "USD";
-                  const isFx = currency === "GBP" || currency === "EUR";
+                  // Same rule as shared/pricing.ts: a USD column when the row has one, else CAD x FX List rate.
+                  const isFx = currency === "USD" || currency === "GBP" || currency === "EUR";
                   const fxRate = isFx ? (fxRates?.[currency] || 1) : 1;
                   const currencySymbol = currency === 'GBP' ? '£' : currency === 'EUR' ? '€' : '$';
                   const applyFx = (cad: number) => isFx ? cad * fxRate : cad;
@@ -270,9 +271,11 @@ export function ProductList({ products, cart, onQtyChange, tabTimestamps = {}, s
                     ? product.packPriceUsd
                     : (isPopMart && product.displayPriceUsd)
                       ? product.displayPriceUsd
-                      : product.unitPriceUsd;
+                      : isReMent
+                        ? (product.boxPrice ? product.boxPriceUsd : product.unitPriceUsd)
+                        : product.unitPriceUsd;
                   const effectivePrice = (isUsd && usdPrice) ? usdPrice : applyFx(cadPrice);
-                  const effectiveCasePrice = isUsd ? (product.casePriceUsd || product.casePrice) : (product.casePrice ? applyFx(product.casePrice) : undefined);
+                  const effectiveCasePrice = (isUsd && product.casePriceUsd) ? product.casePriceUsd : (product.casePrice ? applyFx(product.casePrice) : undefined);
                   const orderPrice = (isChinese && effectiveCasePrice) ? effectiveCasePrice : effectivePrice;
                   const hasPrice = effectivePrice > 0;
                   // Same rule the server uses: no price for this currency = price on request.
@@ -348,7 +351,7 @@ export function ProductList({ products, cart, onQtyChange, tabTimestamps = {}, s
                           )}
                           {isChineseSealed && hasPacksPerBox && (
                             <td className={cn("p-1 sm:p-4 font-medium text-[11px] sm:text-sm text-center transition-colors hidden sm:table-cell", isAdded ? "text-blue-400" : "text-slate-400")}>
-                              {hasPrice ? fmt(isUsd ? (product.packPriceUsd || product.packPrice) : applyFx(product.packPrice || 0)) : 'N/A'}
+                              {hasPrice ? fmt((isUsd && product.packPriceUsd) ? product.packPriceUsd : applyFx(product.packPrice || 0)) : 'N/A'}
                             </td>
                           )}
                           <td className={cn("p-1 sm:p-4 text-center font-medium text-[11px] sm:text-sm transition-colors", isAdded ? "text-blue-400" : "text-slate-400")}>
@@ -373,9 +376,7 @@ export function ProductList({ products, cart, onQtyChange, tabTimestamps = {}, s
                                 {product.unitsPerCase || '-'}
                               </td>
                               <td className={cn("p-1 sm:p-4 hidden sm:table-cell font-medium text-[11px] sm:text-sm text-center transition-colors", isAdded ? "text-blue-400" : "text-slate-400")}>
-                                {isUsd
-                                  ? (product.unitPriceUsd && product.unitPriceUsd > 0 ? `${currencySymbol}${Math.ceil(product.unitPriceUsd)}` : 'N/A')
-                                  : (product.unitPrice > 0 ? `${currencySymbol}${Math.ceil(applyFx(product.unitPrice))}` : 'N/A')}
+                                {(isUsd && product.unitPriceUsd) ? `${currencySymbol}${Math.ceil(product.unitPriceUsd)}` : product.unitPrice > 0 ? `${currencySymbol}${Math.ceil(applyFx(product.unitPrice))}` : 'N/A'}
                               </td>
                             </>
                           ) : isReMent ? (
@@ -387,7 +388,7 @@ export function ProductList({ products, cart, onQtyChange, tabTimestamps = {}, s
                                 {product.unitsPerBox || '-'}
                               </td>
                               <td className={cn("p-1 sm:p-4 hidden sm:table-cell font-medium text-[11px] sm:text-sm text-center transition-colors", isAdded ? "text-blue-400" : "text-slate-400")}>
-                                {product.unitPrice > 0 ? `${currencySymbol}${Math.ceil(applyFx(product.unitPrice))}` : 'N/A'}
+                                {(isUsd && product.unitPriceUsd) ? `${currencySymbol}${Math.ceil(product.unitPriceUsd)}` : product.unitPrice > 0 ? `${currencySymbol}${Math.ceil(applyFx(product.unitPrice))}` : 'N/A'}
                               </td>
                             </>
                           ) : showBoosterColumns ? (
@@ -407,7 +408,7 @@ export function ProductList({ products, cart, onQtyChange, tabTimestamps = {}, s
                               )}
                               {!isPackMode && hasPacksPerBox && (
                                 <td className={cn("p-1 sm:p-4 font-medium text-[11px] sm:text-sm text-center transition-colors hidden sm:table-cell", isAdded ? "text-blue-400" : "text-slate-400")}>
-                                  {hasPrice ? fmt(isUsd ? (product.packPriceUsd || product.packPrice) : applyFx(product.packPrice || 0)) : 'N/A'}
+                                  {hasPrice ? fmt((isUsd && product.packPriceUsd) ? product.packPriceUsd : applyFx(product.packPrice || 0)) : 'N/A'}
                                 </td>
                               )}
                               {isRiftBound && !isPackMode && (
@@ -417,9 +418,7 @@ export function ProductList({ products, cart, onQtyChange, tabTimestamps = {}, s
                               )}
                               {isRiftBound && !isPackMode && (
                                 <td className={cn("p-1 sm:p-4 font-medium text-[11px] sm:text-sm text-center transition-colors hidden sm:table-cell", isAdded ? "text-blue-400" : "text-slate-400")}>
-                                  {isUsd
-                                    ? (product.boxPriceUsd && product.boxPriceUsd > 0 ? `${currencySymbol}${Math.ceil(product.boxPriceUsd)}` : 'N/A')
-                                    : (product.boxPrice && product.boxPrice > 0 ? `${currencySymbol}${Math.ceil(applyFx(product.boxPrice))}` : 'N/A')}
+                                  {(isUsd && product.boxPriceUsd) ? `${currencySymbol}${Math.ceil(product.boxPriceUsd)}` : product.boxPrice && product.boxPrice > 0 ? `${currencySymbol}${Math.ceil(applyFx(product.boxPrice))}` : 'N/A'}
                                 </td>
                               )}
                             </>
@@ -435,7 +434,7 @@ export function ProductList({ products, cart, onQtyChange, tabTimestamps = {}, s
                               )}
                               {hasPacksPerBox && (
                                 <td className={cn("p-1 sm:p-4 font-medium text-[11px] sm:text-sm text-center transition-colors hidden sm:table-cell", isAdded ? "text-blue-400" : "text-slate-400")}>
-                                  {hasPrice ? fmt(isUsd ? (product.packPriceUsd || product.packPrice) : applyFx(product.packPrice || 0)) : 'N/A'}
+                                  {hasPrice ? fmt((isUsd && product.packPriceUsd) ? product.packPriceUsd : applyFx(product.packPrice || 0)) : 'N/A'}
                                 </td>
                               )}
                             </>

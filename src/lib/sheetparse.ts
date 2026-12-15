@@ -165,10 +165,12 @@ export function parseTab(sheetName: string, rows: string[][], links: Record<numb
     } else if (brand === 'Re-Ment') {
       setName = colC || '';
       nameCol = 2;
-      priceCols = [10, 9]; // K unit, J box
+      priceCols = [10, 9]; // K unit, J case (CAD); L case and M unit are the USD prices
       p.unitPrice = floatOr0(cell(row, 10)); // K
       p.unitsPerBox = posInt(colD);
       p.boxPrice = posFloat(cell(row, 9)); // J
+      p.boxPriceUsd = posFloat(cell(row, 11)); // L, P1 (USD) per case
+      p.unitPriceUsd = posFloat(cell(row, 12)); // M, P1 Price/Unit (USD)
       if (colA) p.upcBox = colA;
       p.imgLink = httpLink(cell(row, 13)); // N
     } else if (brand === 'Pokemon' && tabLower.includes('english packs')) {
