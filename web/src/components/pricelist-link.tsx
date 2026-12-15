@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { FileDown, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Turnstile } from "@/components/turnstile";
 
-// Hidden "link" next to the logo (white on the white header) for Kollect sales staff. It asks for an
+// PDF icon next to the PRICE LIST heading, for Kollect staff. It asks for an
 // email; the server emails a download link for the full price list PDF to staff addresses only
 // (PRICELIST_EMAILS). Other addresses get nothing and Kollect is alerted. It shows the same answer for
 // any address, so it reveals nothing to customers.
@@ -39,8 +39,9 @@ export function PriceListLink({ turnstileSiteKey }: { turnstileSiteKey: string |
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="text-white bg-transparent text-xs cursor-default self-end focus:outline-none" tabIndex={-1} data-testid="link-pricelist-pdf">
-        link
+      <button type="button" onClick={() => setOpen(true)} title="Download the price list (PDF)" aria-label="Download the price list (PDF)"
+        className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors" data-testid="link-pricelist-pdf">
+        <FileDown className="h-6 w-6" />
       </button>
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={close}>

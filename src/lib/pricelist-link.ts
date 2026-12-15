@@ -6,7 +6,7 @@ import { sendMail } from './gmail';
 import { priceListPdf } from './pricelist-pdf';
 import { escapeHtml as e, list } from './util';
 
-// Full price list PDF for Kollect sales staff, from the hidden "link" next to the logo.
+// Full price list PDF for Kollect sales staff, from the PDF icon next to the PRICE LIST heading.
 // The visitor types any email. Only addresses allowed by PRICELIST_EMAILS (staff) get a mail with a
 // download link, so the portal never mails a stranger and the PDF only reaches staff mailboxes.
 // Any other address gets nothing; it is logged in pricelist_requests and PRICELIST_ALERT_TO (Kollect)
