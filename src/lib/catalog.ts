@@ -2,6 +2,7 @@ import type { Product, ProductsResponse } from '../../shared/model';
 import { BRANDS } from '../../shared/model';
 import type { Env } from '../types';
 import { columnALinks, listTabs, readTabs } from './google';
+import { LIVE_CURRENCIES, liveRates, resolveRates } from './liverates';
 import { determineBrand, isCatalogTab, parseFx, parseTab } from './sheetparse';
 import { getSetting, putSetting } from './util';
 
@@ -32,7 +33,12 @@ export async function refreshCatalog(env: Env): Promise<{ brands: Record<string,
     if (entry.products.length) await putSetting(env, key(brand), entry);
   }
   const fx = parseFx(fxRows.get('FX List') ?? []);
-  if (Object.keys(fx).length) await putSetting(env, 'fx', fx);
+  // A currency the FX List has no rate for (row deleted, cell empty or not a number) takes the live
+  // Bank of Canada rate; if that cannot be read either, the last rate the app had (Mert, 2026-12-16).
+  const lastFx = (await getSetting<Record<string, number>>(env, 'fx'))?.value ?? {};
+  const live = LIVE_CURRENCIES.every((c) => fx[c]) ? {} : await liveRates(env);
+  const rates = resolveRates(fx, live, lastFx);
+  if (Object.keys(rates).length) await putSetting(env, 'fx', rates);
   return { brands: counts, tabs: tabs.length };
 }
 

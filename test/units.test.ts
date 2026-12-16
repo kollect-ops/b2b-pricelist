@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseBankOfCanada, resolveRates } from '../src/lib/liverates';
 import { determineBrand, isCatalogTab, parseFx, parseTab } from '../src/lib/sheetparse';
 import { effectivePrice, displayCategory, isPriceOnRequest } from '../shared/pricing';
 import { orderEmail } from '../src/lib/email';
@@ -197,4 +198,16 @@ describe('price list PDF', () => {
     expect(pdf).toContain('(Keep me)');
     for (const t of ['Drop', 'CHANGELOG', 'SNAPSHOT', 'STAGING', 'One Piece']) expect(pdf).not.toContain(t);
   });
+});
+
+it('a rate missing from the FX List is the live rate, else the last known rate', () => {
+  expect(resolveRates({ USD: 0.73 }, { USD: 0.7, GBP: 0.54 }, { GBP: 0.55, EUR: 0.62 })).toEqual({ USD: 0.73, GBP: 0.54, EUR: 0.62 });
+  expect(resolveRates({}, {}, { USD: 0.72 })).toEqual({ USD: 0.72 });
+});
+
+it('reads Bank of Canada rates as foreign currency per one CAD', () => {
+  const body = { observations: [{ d: '2026-12-14', FXUSDCAD: { v: '1.5' } }, { d: '2026-12-15', FXUSDCAD: { v: '1.25' }, FXGBPCAD: { v: '2' }, FXEURCAD: { v: 'n/a' } }] };
+  expect(parseBankOfCanada(body)).toEqual({ USD: 0.8, GBP: 0.5 });
+  expect(parseBankOfCanada({})).toEqual({});
+  expect(parseBankOfCanada(null)).toEqual({});
 });
