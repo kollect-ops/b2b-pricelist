@@ -2,6 +2,7 @@ import type { Product, ProductsResponse } from '../../shared/model';
 import { BRANDS } from '../../shared/model';
 import type { Env } from '../types';
 import { columnALinks, listTabs, readTabs } from './google';
+import { LIVE_CURRENCIES, liveRates, resolveRates } from './liverates';
 import { determineBrand, isCatalogTab, parseFx, parseTab } from './sheetparse';
 import { getSetting, putSetting } from './util';
 
@@ -32,17 +33,13 @@ export async function refreshCatalog(env: Env): Promise<{ brands: Record<string,
     if (entry.products.length) await putSetting(env, key(brand), entry);
   }
   const fx = parseFx(fxRows.get('FX List') ?? []);
+  // A currency the FX List has no rate for (row deleted, cell empty or not a number) takes the live
+  // Bank of Canada rate; if that cannot be read either, the last rate the app had (Mert, 2026-12-16).
   const lastFx = (await getSetting<Record<string, number>>(env, 'fx'))?.value ?? {};
-  if (Object.keys(fx).length) await putSetting(env, 'fx', keepLastRates(lastFx, fx));
+  const live = LIVE_CURRENCIES.every((c) => fx[c]) ? {} : await liveRates(env);
+  const rates = resolveRates(fx, live, lastFx);
+  if (Object.keys(rates).length) await putSetting(env, 'fx', rates);
   return { brands: counts, tabs: tabs.length };
-}
-
-/**
- * A currency whose rate is missing from the FX List (row deleted, cell empty or not a number) keeps
- * the last rate the sheet had, until the sheet has a rate again (Mert, 2026-12-16).
- */
-export function keepLastRates(last: Record<string, number>, fresh: Record<string, number>): Record<string, number> {
-  return { ...last, ...fresh };
 }
 
 let refreshing: Promise<unknown> | null = null;
