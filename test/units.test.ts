@@ -183,4 +183,18 @@ describe('price list PDF', () => {
     expect(pdf).toMatch(/Page 1 of [2-9]/);
     expect(pdf).toContain('prepared for sales@kollectinc.com');
   });
+
+  it('leaves the CHANGELOG, SNAPSHOT and STAGING working tabs out', async () => {
+    const { priceListPdf, isPdfExcludedTab } = await import('../src/lib/pricelist-pdf');
+    expect(['CHANGELOG_Pokemon_English_Sealed', 'SNAPSHOT_Pokemon_English_Sealed', 'STAGING_Pokemon_English_Sealed (On Demand)'].every(isPdfExcludedTab)).toBe(true);
+    expect(isPdfExcludedTab('Pokemon_English_Sealed')).toBe(false);
+    const p = (tab: string, setName: string): Product => ({ id: tab + setName, setName, tab, category: 'ETB', language: 'English', brand: 'Pokemon', unitPrice: 50 });
+    const pdf = new TextDecoder('latin1').decode(priceListPdf({
+      catalogs: [{ brand: 'Pokemon', catalog: { products: [p('Pokemon_English_Sealed', 'Keep me'), p('CHANGELOG_Pokemon_English_Sealed', 'Drop A'), p('SNAPSHOT_Pokemon_English_Sealed', 'Drop B'), p('STAGING_Pokemon_English_Sealed (On Demand)', 'Drop C')], tabTimestamps: {} } },
+        { brand: 'One Piece', catalog: { products: [p('STAGING_One Piece', 'Drop D')], tabTimestamps: {} } }],
+      fx: {}, generatedAt: new Date(), recipient: 'a@kollectinc.com',
+    }));
+    expect(pdf).toContain('(Keep me)');
+    for (const t of ['Drop', 'CHANGELOG', 'SNAPSHOT', 'STAGING', 'One Piece']) expect(pdf).not.toContain(t);
+  });
 });
