@@ -6,7 +6,8 @@ import type { Currency, Product } from './model';
 //
 // USD uses the sheet's USD column when the row has one. Otherwise (no USD column, or an empty USD
 // cell) it is the CAD price converted with the FX List rate, like GBP and EUR (Mert, 2026-12-15).
-// Kept from Replit, to confirm with Kollect: a currency with no FX rate falls back to rate 1.
+// A rate missing from the FX List keeps the last rate the sheet had (keepLastRates in
+// src/lib/catalog.ts; Mert, 2026-12-16). Rate 1 only applies to a currency that never had a rate.
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { keepLastRates } from '../src/lib/catalog';
 import { determineBrand, isCatalogTab, parseFx, parseTab } from '../src/lib/sheetparse';
 import { effectivePrice, displayCategory, isPriceOnRequest } from '../shared/pricing';
 import { orderEmail } from '../src/lib/email';
@@ -197,4 +198,9 @@ describe('price list PDF', () => {
     expect(pdf).toContain('(Keep me)');
     for (const t of ['Drop', 'CHANGELOG', 'SNAPSHOT', 'STAGING', 'One Piece']) expect(pdf).not.toContain(t);
   });
+});
+
+it('a rate missing from the FX List keeps the last known rate', () => {
+  expect(keepLastRates({ USD: 0.72, GBP: 0.55 }, { USD: 0.73 })).toEqual({ USD: 0.73, GBP: 0.55 });
+  expect(keepLastRates({}, { EUR: 0.62 })).toEqual({ EUR: 0.62 });
 });

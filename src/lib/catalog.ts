@@ -32,8 +32,17 @@ export async function refreshCatalog(env: Env): Promise<{ brands: Record<string,
     if (entry.products.length) await putSetting(env, key(brand), entry);
   }
   const fx = parseFx(fxRows.get('FX List') ?? []);
-  if (Object.keys(fx).length) await putSetting(env, 'fx', fx);
+  const lastFx = (await getSetting<Record<string, number>>(env, 'fx'))?.value ?? {};
+  if (Object.keys(fx).length) await putSetting(env, 'fx', keepLastRates(lastFx, fx));
   return { brands: counts, tabs: tabs.length };
+}
+
+/**
+ * A currency whose rate is missing from the FX List (row deleted, cell empty or not a number) keeps
+ * the last rate the sheet had, until the sheet has a rate again (Mert, 2026-12-16).
+ */
+export function keepLastRates(last: Record<string, number>, fresh: Record<string, number>): Record<string, number> {
+  return { ...last, ...fresh };
 }
 
 let refreshing: Promise<unknown> | null = null;
